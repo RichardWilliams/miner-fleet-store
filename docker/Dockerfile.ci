@@ -53,7 +53,7 @@
 # the shared node-ci base image, where its own digest pin guarantees the version
 # for every repo at once. Both keep the by-construction identity; unpinning
 # trades it for a green build.
-FROM ghcr.io/richardwilliams/node-ci:v0.4.0@sha256:106347269bcb0fa72574d49be4731232b2414b08e3d06b13b40923c48d81d0fa
+FROM ghcr.io/richardwilliams/node-ci:v0.5.1@sha256:0c21867c847027edeba0ec0f820affd682a543db0f7dfd2a61255c03fef48a5a
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3-yaml=6.0.1-2build2 \
  && rm -rf /var/lib/apt/lists/*
