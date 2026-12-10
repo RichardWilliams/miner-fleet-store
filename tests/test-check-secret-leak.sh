@@ -21,9 +21,7 @@
 #     credential discloses it again, into the terminal and the CI log. Asserted
 #     by running the gate and checking the credential is ABSENT from its output,
 #     which the harness's substring contract cannot express on its own.
-#   * A private-range subnet literal must NOT be refused. This app sweeps the
-#     operator's LAN and its release notes say so, so a check that blocked
-#     `192.168.1.0/24` would block correct releases (DECISIONS.md entry 15).
+#   * A private-range subnet literal must NOT be refused (DECISIONS.md entry 15).
 
 set -euo pipefail
 
@@ -88,8 +86,7 @@ readonly SECRET_NAMES=(
 )
 
 # A release body that deliberately carries a private-range subnet, a loopback
-# address and a CIDR mask. Operator guidance for this app names values of these
-# kinds (DEPLOY.md § 6 sets the subnet one), and none of them may be refused.
+# address and a CIDR mask, none of which may be refused (DECISIONS.md entry 15).
 readonly CLEAN_BODY="Miner Fleet ${PINNED}"'
 
 Firmware versions are now visible across the fleet.
@@ -178,10 +175,9 @@ NOECHO
 
 # ---------------------------------------------------------------------------
 # THE OPERATOR GUIDANCE PASSES — the private-range subnet, the docker-bridge
-# range and the loopback address it names. This case
-# is the mechanical record of DECISIONS.md entry 15's refusal to gate on IP
-# literals: a check that blocked them would block every release that explains
-# subnet configuration.
+# range and the loopback address it names. This case is the mechanical record of
+# DECISIONS.md entry 15's refusal to gate on IP literals: a check that blocked
+# them would block every release that explains subnet configuration.
 # ---------------------------------------------------------------------------
 root="$(make_fixture clean)"
 run_case 'clean: a release body carrying private-range and loopback addresses passes' \

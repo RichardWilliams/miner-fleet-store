@@ -743,9 +743,8 @@ assert_case 'credential: the contract refusal never echoes the matched key' \
   0 'driver named the category and not the credential' \
   bash "$NO_ECHO_CHECK" "$root" "$TARGET_VERSION" "$EXAMPLE_AWS_KEY"
 
-# The refusal is a SHAPE check, not an address check. This app sweeps the
-# operator's LAN and its release notes say so, so a body naming a private-range
-# subnet must still cut a release (DECISIONS.md entry 15).
+# The refusal is a SHAPE check, not an address check: a body naming a
+# private-range subnet must still cut a release (DECISIONS.md entry 15).
 root="$(make_fixture private_range_body_allowed)"
 printf 'Miner Fleet %s\n\nSet MINER_FLEET_SUBNETS=192.168.1.0/24 in config.env on the box.\nThe health probe answers on 127.0.0.1 inside the container.\n' \
   "$TARGET_VERSION" > "${root}/.stub/release-body.txt"
