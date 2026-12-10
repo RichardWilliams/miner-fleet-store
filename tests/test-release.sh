@@ -70,15 +70,17 @@ harness="${script_dir}/lib/bash-test-harness.sh"
 # shellcheck source=SCRIPTDIR/lib/bash-test-harness.sh
 source "$harness"
 
-# The fixture versions and digests come from the harness, which declares them
-# once (DECISIONS.md entry 18).
-readonly PREVIOUS_VERSION="$FIXTURE_OTHER_VERSION"
-readonly TARGET_VERSION="$FIXTURE_VERSION"
-readonly PREVIOUS_DIGEST="$FIXTURE_OTHER_DIGEST"
-readonly INDEX_DIGEST="$FIXTURE_DIGEST"
-# The per-platform digest that sits in the indented `Manifests:` list. Reading
-# it instead of the index digest is the mistake DECISIONS.md entry 4 names, and
-# it is what the fixture inspect output is built to tempt.
+# The shared stand-in pins come from the harness, which declares them once
+# (DECISIONS.md entry 18). The fixture bumps forward, from the lower version to
+# the higher one.
+readonly PREVIOUS_VERSION="$FIXTURE_VERSION"
+readonly TARGET_VERSION="$FIXTURE_OTHER_VERSION"
+readonly PREVIOUS_DIGEST="$FIXTURE_DIGEST"
+readonly INDEX_DIGEST="$FIXTURE_OTHER_DIGEST"
+# The per-platform digest that sits in the indented `Manifests:` list, a value
+# only this suite needs. Reading it instead of the index digest is the mistake
+# DECISIONS.md entry 4 names, and it is what the fixture inspect output is
+# built to tempt.
 readonly PLATFORM_DIGEST="sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
 # ---------------------------------------------------------------------------

@@ -183,7 +183,12 @@ printf 'Stub release notes for the release-commit suite.\n' > "${store}/${next_r
 printf '{}\n' > "${store}/${next_rel}/${VENDOR_CONTRACT_NAME}"
 git -C "$store" add "$next_rel"
 
-assert_case "pre-commit accepts the release commit for ${next_version} that deletes ${current_rel}/" 0 "" \
+# Exit 0 alone cannot tell "the hook accepted the commit" from "no hook ran":
+# git skips a hook it cannot execute and still commits. So the case also
+# requires the dangling-reference step's own success line, which only a run of
+# that step prints.
+assert_case "pre-commit accepts the release commit for ${next_version} that deletes ${current_rel}/" \
+  0 "No dangling references found." \
   git -C "$store" -c user.name="$FIXTURE_GIT_NAME" -c user.email="$FIXTURE_GIT_EMAIL" \
   commit --quiet -m "chore(release): pin miner-fleet ${next_version}"
 

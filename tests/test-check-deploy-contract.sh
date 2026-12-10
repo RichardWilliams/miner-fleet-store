@@ -23,8 +23,6 @@ readonly SCRIPT_UNDER_TEST="${repo_root}/scripts/check-deploy-contract.sh"
 readonly COMMON_LIB="${repo_root}/scripts/lib/check-common.sh"
 readonly CONTEXT_LIB="${repo_root}/scripts/lib/repo-context.sh"
 readonly PARSER_LIB="${repo_root}/scripts/lib/manifest_data.py"
-readonly APP_ID="pipfox-miner-fleet"
-readonly VENDOR_DIR="upstream"
 
 for required in "$SCRIPT_UNDER_TEST" "$COMMON_LIB" "$CONTEXT_LIB" "$PARSER_LIB"; do
   [[ -f "$required" ]] || {
@@ -32,6 +30,12 @@ for required in "$SCRIPT_UNDER_TEST" "$COMMON_LIB" "$CONTEXT_LIB" "$PARSER_LIB";
     exit 1
   }
 done
+
+# The app id, the registry coordinate, the manifest and compose paths and the
+# vendored-artefact naming come from the one place that declares them, as the
+# sibling suites already take them.
+# shellcheck source=SCRIPTDIR/../scripts/lib/repo-context.sh
+source "$CONTEXT_LIB"
 
 harness="${script_dir}/lib/bash-test-harness.sh"
 [[ -f "$harness" ]] || {
@@ -85,7 +89,7 @@ services:
       APP_PORT: 3000
 
   server:
-    image: ghcr.io/richardwilliams/miner-fleet:${PINNED}@${FIXTURE_DIGEST}
+    image: ${UPSTREAM_IMAGE}:${PINNED}@${FIXTURE_DIGEST}
     restart: on-failure
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -108,7 +112,7 @@ services:
       APP_PORT: 3000
 
   server:
-    image: ghcr.io/richardwilliams/miner-fleet:${PINNED}@${FIXTURE_DIGEST}
+    image: ${UPSTREAM_IMAGE}:${PINNED}@${FIXTURE_DIGEST}
     environment:
       MINER_FLEET_LICENCE_KEY: supplied-by-the-packaging
     healthcheck:
@@ -131,7 +135,7 @@ services:
       APP_PORT: 3000
 
   server:
-    image: ghcr.io/richardwilliams/miner-fleet:${PINNED}@${FIXTURE_DIGEST}
+    image: ${UPSTREAM_IMAGE}:${PINNED}@${FIXTURE_DIGEST}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
     volumes:
@@ -162,14 +166,14 @@ sys.stdout.write(source.replace(frm, to))
 make_fixture() {
   local name="$1" contract="$2" compose="$3" vendored="$4"
   local root="${scratch}/${name}"
-  mkdir -p "${root}/scripts/lib" "${root}/${APP_ID}" "${root}/${VENDOR_DIR}/${vendored}"
+  mkdir -p "${root}/scripts/lib" "${root}/${APP_ID}" "${root}/${VENDOR_REL_DIR}/${vendored}"
   cp "$SCRIPT_UNDER_TEST" "${root}/scripts/check-deploy-contract.sh"
   chmod +x "${root}/scripts/check-deploy-contract.sh"
   cp "$COMMON_LIB" "${root}/scripts/lib/check-common.sh"
   cp "$CONTEXT_LIB" "${root}/scripts/lib/repo-context.sh"
   cp "$PARSER_LIB" "${root}/scripts/lib/manifest_data.py"
 
-  cat > "${root}/${APP_ID}/umbrel-app.yml" <<EOF
+  cat > "${root}/${MANIFEST_REL_PATH}" <<EOF
 manifestVersion: 1
 id: ${APP_ID}
 name: Miner Fleet
@@ -177,8 +181,8 @@ version: "${PINNED}"
 port: 3007
 EOF
 
-  printf '%s\n' "$compose" > "${root}/${APP_ID}/docker-compose.yml"
-  printf '%s\n' "$contract" > "${root}/${VENDOR_DIR}/${vendored}/contract.json"
+  printf '%s\n' "$compose" > "${root}/${COMPOSE_REL_PATH}"
+  printf '%s\n' "$contract" > "${root}/${VENDOR_REL_DIR}/${vendored}/${VENDOR_CONTRACT_NAME}"
   printf '%s' "$root"
 }
 
@@ -192,7 +196,7 @@ run_case() {
 # nonPackagingAffecting.optionalEnvKeys. The unknown-field rule is scoped to the
 # packagingAffecting subtree; an unscoped reading would fail every run.
 # ---------------------------------------------------------------------------
-root="$(make_fixture happy "$BASE_CONTRACT" "$BASE_COMPOSE" "v${PINNED}")"
+root="$(make_fixture happy "$BASE_CONTRACT" "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 run_case 'happy: the shipped compose satisfies the shipped contract' 0 "$root" 'OK'
 run_case 'happy: documentation and non-packaging-affecting fields are ignored by design' 0 "$root" 'health path /api/health'
 
@@ -202,19 +206,19 @@ run_case 'happy: documentation and non-packaging-affecting fields are ignored by
 # ---------------------------------------------------------------------------
 root="$(make_fixture port_mismatch \
   "$(contract_with "$BASE_CONTRACT" '"containerPort": 3000' '"containerPort": 4000')" \
-  "$BASE_COMPOSE" "v${PINNED}")"
+  "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 run_case 'mismatch: a container-port mismatch fails naming the contract value' 1 "$root" 'declares 4000'
 run_case 'mismatch: a container-port mismatch fails naming the compose value' 1 "$root" 'APP_PORT 3000'
 
 root="$(make_fixture health_mismatch \
   "$(contract_with "$BASE_CONTRACT" '"healthPath": "/api/health"' '"healthPath": "/api/healthz"')" \
-  "$BASE_COMPOSE" "v${PINNED}")"
+  "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 run_case 'mismatch: a health-path mismatch fails naming the contract value' 1 "$root" 'declares /api/healthz'
 run_case 'mismatch: a health-path mismatch fails naming the compose value' 1 "$root" 'probes /api/health'
 
 root="$(make_fixture data_dir_mismatch \
   "$(contract_with "$BASE_CONTRACT" '"default": "/data"' '"default": "/var/lib/miner-fleet"')" \
-  "$BASE_COMPOSE" "v${PINNED}")"
+  "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 run_case 'mismatch: a data-directory mismatch fails naming the contract value' 1 "$root" 'declares /var/lib/miner-fleet'
 run_case 'mismatch: a data-directory mismatch fails naming the compose mount targets' 1 "$root" 'mount targets: /data'
 
@@ -225,24 +229,24 @@ run_case 'mismatch: a data-directory mismatch fails naming the compose mount tar
 # ---------------------------------------------------------------------------
 root="$(make_fixture unknown_field \
   "$(contract_with "$BASE_CONTRACT" '"requiredEnvKeys": []' '"requiredEnvKeys": [], "sidecarPort": 9000')" \
-  "$BASE_COMPOSE" "v${PINNED}")"
+  "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 run_case 'unknown field: an unrecognised packagingAffecting field fails by name' 1 "$root" 'sidecarPort'
 
 root="$(make_fixture unknown_nested_field \
   "$(contract_with "$BASE_CONTRACT" '"default": "/data"' '"default": "/data", "mode": "rw"')" \
-  "$BASE_COMPOSE" "v${PINNED}")"
+  "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 run_case 'unknown field: an unrecognised dataDirectory field fails by name' 1 "$root" 'packagingAffecting.dataDirectory.mode'
 
 # ---------------------------------------------------------------------------
 # FAIL-CLOSED. Every unreadable input is a failure; no path reports a skip.
 # ---------------------------------------------------------------------------
-root="$(make_fixture missing_contract "$BASE_CONTRACT" "$BASE_COMPOSE" "v${PINNED}")"
-rm -f "${root}/${VENDOR_DIR}/v${PINNED}/contract.json"
+root="$(make_fixture missing_contract "$BASE_CONTRACT" "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
+rm -f "${root}/$(vendor_rel_path "$PINNED" "$VENDOR_CONTRACT_NAME")"
 run_case 'fail-closed: a missing contract file fails' 1 "$root" 'vendored deployment contract not found'
 
 root="$(make_fixture absent_contract_field \
   "$(contract_with "$BASE_CONTRACT" '"healthPath": "/api/health",' '')" \
-  "$BASE_COMPOSE" "v${PINNED}")"
+  "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 run_case 'fail-closed: an absent contract field fails by name' 1 "$root" "'packagingAffecting.healthPath' is absent"
 
 root="$(make_fixture unreadable_contract_field \
@@ -250,31 +254,31 @@ root="$(make_fixture unreadable_contract_field \
       "envKey": "MINER_FLEET_DATA_DIR",
       "default": "/data"
     },' '"dataDirectory": "/data",')" \
-  "$BASE_COMPOSE" "v${PINNED}")"
+  "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 run_case 'fail-closed: a contract field of the wrong shape fails' 1 "$root" 'not a mapping'
 
-root="$(make_fixture unparseable_contract "$BASE_CONTRACT" "$BASE_COMPOSE" "v${PINNED}")"
-printf '{ "packagingAffecting": { \n' > "${root}/${VENDOR_DIR}/v${PINNED}/contract.json"
+root="$(make_fixture unparseable_contract "$BASE_CONTRACT" "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
+printf '{ "packagingAffecting": { \n' > "${root}/$(vendor_rel_path "$PINNED" "$VENDOR_CONTRACT_NAME")"
 run_case 'fail-closed: an unparseable contract fails' 1 "$root" 'not parseable JSON'
 
-root="$(make_fixture unparseable_compose "$BASE_CONTRACT" "$BASE_COMPOSE" "v${PINNED}")"
-printf 'services:\n  app_proxy:\n    environment:\n      APP_PORT: [3000\n' > "${root}/${APP_ID}/docker-compose.yml"
+root="$(make_fixture unparseable_compose "$BASE_CONTRACT" "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
+printf 'services:\n  app_proxy:\n    environment:\n      APP_PORT: [3000\n' > "${root}/${COMPOSE_REL_PATH}"
 run_case 'fail-closed: an unparseable compose fails' 1 "$root" 'not parseable YAML'
 
 root="$(make_fixture absent_compose_field "$BASE_CONTRACT" \
   "$(contract_with "$BASE_COMPOSE" '      APP_PORT: 3000' '      APP_OTHER: 3000')" \
-  "v${PINNED}")"
+  "$(vendor_dir_name "$PINNED")")"
 run_case 'fail-closed: an absent compose field fails by name' 1 "$root" "no 'services.app_proxy.environment.APP_PORT' found"
 
 root="$(make_fixture healthcheck_without_url "$BASE_CONTRACT" \
   "$(contract_with "$BASE_COMPOSE" \
     "      test: [\"CMD\", \"node\", \"-e\", \"fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"]" \
     '      test: ["CMD", "true"]')" \
-  "v${PINNED}")"
+  "$(vendor_dir_name "$PINNED")")"
 run_case 'fail-closed: a healthcheck test carrying no URL fails' 1 "$root" 'found 0'
 
-root="$(make_fixture missing_compose "$BASE_CONTRACT" "$BASE_COMPOSE" "v${PINNED}")"
-rm -f "${root}/${APP_ID}/docker-compose.yml"
+root="$(make_fixture missing_compose "$BASE_CONTRACT" "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
+rm -f "${root}/${COMPOSE_REL_PATH}"
 run_case 'fail-closed: a missing compose file fails' 1 "$root" 'compose file not found'
 
 # ---------------------------------------------------------------------------
@@ -283,12 +287,12 @@ run_case 'fail-closed: a missing compose file fails' 1 "$root" 'compose file not
 # where this gate looks — which is what makes "never main, never unpinned"
 # checkable with no network at all.
 # ---------------------------------------------------------------------------
-root="$(make_fixture pinned_tag_only "$BASE_CONTRACT" "$BASE_COMPOSE" "v${FIXTURE_OTHER_VERSION}")"
-run_case 'pinned tag: a contract vendored under another version is not read' 1 "$root" "${VENDOR_DIR}/v${PINNED}/contract.json"
+root="$(make_fixture pinned_tag_only "$BASE_CONTRACT" "$BASE_COMPOSE" "$(vendor_dir_name "$FIXTURE_OTHER_VERSION")")"
+run_case 'pinned tag: a contract vendored under another version is not read' 1 "$root" "$(vendor_rel_path "$PINNED" "$VENDOR_CONTRACT_NAME")"
 
-root="$(make_fixture unparseable_pin "$BASE_CONTRACT" "$BASE_COMPOSE" "v${PINNED}")"
+root="$(make_fixture unparseable_pin "$BASE_CONTRACT" "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 printf 'manifestVersion: 1\nid: %s\nversion: "main"\nport: 3007\n' "$APP_ID" \
-  > "${root}/${APP_ID}/umbrel-app.yml"
+  > "${root}/${MANIFEST_REL_PATH}"
 run_case 'pinned tag: a manifest version that is not a semver fails' 1 "$root" 'is not a semver'
 
 # ---------------------------------------------------------------------------
@@ -304,14 +308,14 @@ run_case 'pinned tag: a manifest version that is not a semver fails' 1 "$root" '
 REQUIRED_KEY_CONTRACT="$(contract_with "$BASE_CONTRACT" \
   '"requiredEnvKeys": []' '"requiredEnvKeys": ["MINER_FLEET_LICENCE_KEY"]')"
 
-root="$(make_fixture required_key_unsatisfiable "$REQUIRED_KEY_CONTRACT" "$BASE_COMPOSE" "v${PINNED}")"
+root="$(make_fixture required_key_unsatisfiable "$REQUIRED_KEY_CONTRACT" "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 run_case 'required keys: a key no compose environment supplies fails by name' 1 "$root" 'MINER_FLEET_LICENCE_KEY'
 run_case 'required keys: an optional env_file does not satisfy a required key' 1 "$root" 'every declared env_file is optional'
 
-root="$(make_fixture required_key_in_environment "$REQUIRED_KEY_CONTRACT" "$COMPOSE_WITH_ENVIRONMENT" "v${PINNED}")"
+root="$(make_fixture required_key_in_environment "$REQUIRED_KEY_CONTRACT" "$COMPOSE_WITH_ENVIRONMENT" "$(vendor_dir_name "$PINNED")")"
 run_case 'required keys: a key declared in the server environment satisfies the contract' 0 "$root" '1 required environment key'
 
-root="$(make_fixture required_key_via_required_env_file "$REQUIRED_KEY_CONTRACT" "$COMPOSE_WITH_REQUIRED_ENV_FILE" "v${PINNED}")"
+root="$(make_fixture required_key_via_required_env_file "$REQUIRED_KEY_CONTRACT" "$COMPOSE_WITH_REQUIRED_ENV_FILE" "$(vendor_dir_name "$PINNED")")"
 run_case 'required keys: an env_file declared required satisfies the contract' 0 "$root" 'OK'
 
 # ---------------------------------------------------------------------------
@@ -336,33 +340,33 @@ rm -f "$before"
 printf 'compose byte-identical after a gate run that exited %d\n' "$gate_exit"
 UNTOUCHED
 
-root="$(make_fixture assert_only_pass "$BASE_CONTRACT" "$BASE_COMPOSE" "v${PINNED}")"
+root="$(make_fixture assert_only_pass "$BASE_CONTRACT" "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 assert_case 'assertions only: a passing run leaves the compose byte-identical' 0 'byte-identical' \
-  bash "$UNTOUCHED_CHECK" "${root}/scripts/check-deploy-contract.sh" "${root}/${APP_ID}/docker-compose.yml"
+  bash "$UNTOUCHED_CHECK" "${root}/scripts/check-deploy-contract.sh" "${root}/${COMPOSE_REL_PATH}"
 
 root="$(make_fixture assert_only_fail \
   "$(contract_with "$BASE_CONTRACT" '"containerPort": 3000' '"containerPort": 4000')" \
-  "$BASE_COMPOSE" "v${PINNED}")"
+  "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 assert_case 'assertions only: a failing run leaves the compose byte-identical' 0 'byte-identical' \
-  bash "$UNTOUCHED_CHECK" "${root}/scripts/check-deploy-contract.sh" "${root}/${APP_ID}/docker-compose.yml"
+  bash "$UNTOUCHED_CHECK" "${root}/scripts/check-deploy-contract.sh" "${root}/${COMPOSE_REL_PATH}"
 
 # ---------------------------------------------------------------------------
 # The explicit-path form the release driver uses is the SAME assertion, not a
 # weaker one: it fails on the same mismatch.
 # ---------------------------------------------------------------------------
-root="$(make_fixture explicit_paths "$BASE_CONTRACT" "$BASE_COMPOSE" "v${PINNED}")"
+root="$(make_fixture explicit_paths "$BASE_CONTRACT" "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 assert_case 'explicit paths: --contract and --compose run the same assertion' 0 'OK' \
   bash "${root}/scripts/check-deploy-contract.sh" \
-  --contract "${root}/${VENDOR_DIR}/v${PINNED}/contract.json" \
-  --compose "${root}/${APP_ID}/docker-compose.yml"
+  --contract "${root}/$(vendor_rel_path "$PINNED" "$VENDOR_CONTRACT_NAME")" \
+  --compose "${root}/${COMPOSE_REL_PATH}"
 
 root="$(make_fixture explicit_paths_mismatch \
   "$(contract_with "$BASE_CONTRACT" '"containerPort": 3000' '"containerPort": 4000')" \
-  "$BASE_COMPOSE" "v${PINNED}")"
+  "$BASE_COMPOSE" "$(vendor_dir_name "$PINNED")")"
 assert_case 'explicit paths: a mismatch still fails under --contract and --compose' 1 'container-port mismatch' \
   bash "${root}/scripts/check-deploy-contract.sh" \
-  --contract "${root}/${VENDOR_DIR}/v${PINNED}/contract.json" \
-  --compose "${root}/${APP_ID}/docker-compose.yml"
+  --contract "${root}/$(vendor_rel_path "$PINNED" "$VENDOR_CONTRACT_NAME")" \
+  --compose "${root}/${COMPOSE_REL_PATH}"
 
 assert_case 'arguments: an unrecognised argument fails' 1 'unrecognised argument' \
   bash "${root}/scripts/check-deploy-contract.sh" --contrct /nowhere
@@ -384,6 +388,6 @@ run_case 'one declaration: the gate reads the contract from a redeclared directo
 root="$(make_fixture redeclared_dir_name_old_spelling "$BASE_CONTRACT" "$BASE_COMPOSE" "v${PINNED}")"
 redeclare_vendor_dir_name "${root}/scripts/lib/repo-context.sh" 'rel-'
 run_case 'one declaration: a contract under the old directory name is not read' \
-  1 "$root" "${VENDOR_DIR}/rel-${PINNED}/contract.json"
+  1 "$root" "${VENDOR_REL_DIR}/rel-${PINNED}/${VENDOR_CONTRACT_NAME}"
 
 report_summary

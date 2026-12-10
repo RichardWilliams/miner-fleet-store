@@ -26,18 +26,17 @@ trap 'exit 143' TERM
 
 scratch="$(mktemp -d)"
 
-# The versions and image digests every fixture is spelled with, declared once
-# (DECISIONS.md entry 18). They are never a real store release: the versions sit
-# in 0.0.x, below the store's first release, and the digests name no image. A
-# fixture spelled with a real release couples the suites to the release history.
-# Then the pre-commit dangling-reference check reads a scratch path such as
-# `v<outgoing>/release-notes.txt` as a reference to the file scripts/release.sh
-# deletes, and refuses the release commit (issue #26).
+# The stand-in release pins the suites share: two versions and two image
+# digests, declared here once (DECISIONS.md entry 18). None is a real store
+# release. The versions sit in 0.0.x, below the store's first release, and the
+# digests name no image. A suite spelled with a real release would be coupled to
+# the release history. The pre-commit dangling-reference check would then read
+# a scratch path such as `v<outgoing>/release-notes.txt` as a reference to the
+# file scripts/release.sh deletes, and refuse the release commit (issue #26).
 #
-# They are `export`ed because the suites that source this file read them, the
-# convention scripts/lib/repo-context.sh states for its own constants: the
-# export declares a scope wider than this file. Nothing reads them out of the
-# environment.
+# `export` marks them as read beyond this file, by the suites that source it.
+# That is the convention scripts/lib/repo-context.sh states for its own
+# constants.
 export FIXTURE_VERSION="0.0.0"
 export FIXTURE_OTHER_VERSION="0.0.1"
 export FIXTURE_DIGEST="sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

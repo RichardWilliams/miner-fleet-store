@@ -18,7 +18,6 @@ repo_root="$(cd -P "${script_dir}/.." && pwd)"
 readonly SCRIPT_UNDER_TEST="${repo_root}/scripts/check-version-drift.sh"
 readonly LIB_UNDER_TEST="${repo_root}/scripts/lib/check-common.sh"
 readonly CONTEXT_LIB="${repo_root}/scripts/lib/repo-context.sh"
-readonly APP_ID="pipfox-miner-fleet"
 
 [[ -f "$SCRIPT_UNDER_TEST" ]] || {
   printf 'FATAL: script under test not found at %s\n' "$SCRIPT_UNDER_TEST" >&2
@@ -32,6 +31,12 @@ readonly APP_ID="pipfox-miner-fleet"
   printf 'FATAL: repo-context lib not found at %s\n' "$CONTEXT_LIB" >&2
   exit 1
 }
+
+# The app id, the registry coordinate and the manifest and compose paths come
+# from the one place that declares them, as the sibling suites already take
+# them.
+# shellcheck source=SCRIPTDIR/../scripts/lib/repo-context.sh
+source "$CONTEXT_LIB"
 
 # The scratch dir, its single cleanup trap, the counters, assert_case and the
 # summary line are shared with the sibling suites.
@@ -54,7 +59,7 @@ make_fixture() {
   cp "$LIB_UNDER_TEST" "${root}/scripts/lib/check-common.sh"
   cp "$CONTEXT_LIB" "${root}/scripts/lib/repo-context.sh"
 
-  cat > "${root}/${APP_ID}/umbrel-app.yml" <<EOF
+  cat > "${root}/${MANIFEST_REL_PATH}" <<EOF
 manifestVersion: 1
 id: ${APP_ID}
 name: Miner Fleet
@@ -62,7 +67,7 @@ ${version_line}
 port: 3007
 EOF
 
-  cat > "${root}/${APP_ID}/docker-compose.yml" <<EOF
+  cat > "${root}/${COMPOSE_REL_PATH}" <<EOF
 services:
   app_proxy:
     environment:
@@ -83,7 +88,7 @@ run_case() {
   assert_case "$1" "$2" "$4" bash "${3}/scripts/check-version-drift.sh"
 }
 
-readonly GOOD_IMAGE="    image: ghcr.io/richardwilliams/miner-fleet:${FIXTURE_VERSION}@${FIXTURE_DIGEST}"
+readonly GOOD_IMAGE="    image: ${UPSTREAM_IMAGE}:${FIXTURE_VERSION}@${FIXTURE_DIGEST}"
 
 # ---------------------------------------------------------------------------
 # Case 1 — MATCH. Manifest and compose agree; the check passes.
@@ -166,7 +171,7 @@ run_case "drift: manifest ${FIXTURE_OTHER_VERSION} vs compose ${FIXTURE_VERSION}
 # DECISIONS.md entry 3 and carries no semver to compare against, so a check that
 # skipped here would wave through exactly the reference the decision forbids.
 # ---------------------------------------------------------------------------
-root="$(make_fixture malformed_image "version: \"${FIXTURE_VERSION}\"" '    image: ghcr.io/richardwilliams/miner-fleet:latest')"
+root="$(make_fixture malformed_image "version: \"${FIXTURE_VERSION}\"" "    image: ${UPSTREAM_IMAGE}:latest")"
 run_case 'malformed: unpinned :latest image fails closed' 1 "$root" 'well-formed pinned'
 
 # Malformed, second shape — the manifest field absent entirely. Covers the other
@@ -178,7 +183,7 @@ run_case "malformed: absent manifest 'version:' fails closed" 1 "$root" "well-fo
 # Malformed, third shape — a digest-less bare tag. Reproducible-pinning is the
 # point of DECISIONS entry 3; a bare tag parses as a semver but is not a pin, so
 # the pattern must reject it rather than compare it successfully.
-root="$(make_fixture malformed_no_digest "version: \"${FIXTURE_VERSION}\"" "    image: ghcr.io/richardwilliams/miner-fleet:${FIXTURE_VERSION}")"
+root="$(make_fixture malformed_no_digest "version: \"${FIXTURE_VERSION}\"" "    image: ${UPSTREAM_IMAGE}:${FIXTURE_VERSION}")"
 run_case 'malformed: tag without digest fails closed' 1 "$root" 'well-formed pinned'
 
 # Malformed, fourth shape — mismatched quote characters. Valid-looking but not
@@ -193,21 +198,21 @@ run_case 'malformed: mismatched quote characters fail closed' 1 "$root" "well-fo
 # would be a guess. Without this the check would silently read the first match.
 # ---------------------------------------------------------------------------
 root="$(make_fixture duplicate_version "version: \"${FIXTURE_VERSION}\"" "$GOOD_IMAGE")"
-printf 'version: "%s"\n' "${FIXTURE_OTHER_VERSION}" >> "${root}/${APP_ID}/umbrel-app.yml"
+printf 'version: "%s"\n' "${FIXTURE_OTHER_VERSION}" >> "${root}/${MANIFEST_REL_PATH}"
 run_case 'ambiguous: two version lines fail closed' 1 "$root" 'cannot determine which is authoritative'
 
 # `require_exactly_one` is shared by both sides, so testing it on the manifest
 # alone left the compose call site unexercised. It failed closed there correctly
 # — but by hand-reasoning, not by test. This makes it mechanical.
 root="$(make_fixture duplicate_compose_image "version: \"${FIXTURE_VERSION}\"" "$GOOD_IMAGE")"
-printf '%s\n' "$GOOD_IMAGE" >> "${root}/${APP_ID}/docker-compose.yml"
+printf '%s\n' "$GOOD_IMAGE" >> "${root}/${COMPOSE_REL_PATH}"
 run_case 'ambiguous: two image lines fail closed' 1 "$root" 'cannot determine which is authoritative'
 
 # ---------------------------------------------------------------------------
 # Missing-file guard — the first thing the script checks.
 # ---------------------------------------------------------------------------
 root="$(make_fixture missing_compose "version: \"${FIXTURE_VERSION}\"" "$GOOD_IMAGE")"
-rm -f "${root}/${APP_ID}/docker-compose.yml"
+rm -f "${root}/${COMPOSE_REL_PATH}"
 run_case 'missing: absent compose file fails closed' 1 "$root" 'compose file not found'
 
 report_summary

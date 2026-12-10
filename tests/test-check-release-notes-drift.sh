@@ -135,7 +135,7 @@ EOF
 write_vendored_body() {
   local root="$1" dir_name="$2" body="$3"
   mkdir -p "${root}/${VENDOR_REL_DIR}/${dir_name}"
-  printf '%s\n' "$body" > "${root}/${VENDOR_REL_DIR}/${dir_name}/release-notes.txt"
+  printf '%s\n' "$body" > "${root}/${VENDOR_REL_DIR}/${dir_name}/${VENDOR_NOTES_NAME}"
 }
 
 # $1 = case description, $2 = expected exit, $3 = fixture root, $4 = substring.
@@ -222,7 +222,7 @@ Paragraph two.
 root="$(make_fixture folding_round_trip)"
 printf '%s\n' "$FOLDING_BODY" > "${scratch}/folding-body.txt"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/folding-body.txt"
-write_vendored_body "$root" "v${FIXTURE_VERSION}" "$FOLDING_BODY"
+write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" "$FOLDING_BODY"
 run_case 'round-trip: a byte-perfect body emitted as a folded scalar passes' 0 "$root" 'OK'
 
 # The same shape with a real-looking body: soft-wrapped prose paragraphs plus an
@@ -244,7 +244,7 @@ Two fixes to how the app watches your fleet:
 root="$(make_fixture realistic_body)"
 printf '%s\n' "$REALISTIC_BODY" > "${scratch}/realistic-body.txt"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/realistic-body.txt"
-write_vendored_body "$root" "v${FIXTURE_VERSION}" "$REALISTIC_BODY"
+write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" "$REALISTIC_BODY"
 run_case 'round-trip: a soft-wrapped body with a bullet block passes' 0 "$root" 'OK'
 
 # ---------------------------------------------------------------------------
@@ -254,7 +254,7 @@ run_case 'round-trip: a soft-wrapped body with a bullet block passes' 0 "$root" 
 root="$(make_fixture drift)"
 printf '%s\n' 'The fleet is live.' > "${scratch}/drift-manifest-body.txt"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/drift-manifest-body.txt"
-write_vendored_body "$root" "v${FIXTURE_VERSION}" 'Something else entirely.'
+write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" 'Something else entirely.'
 run_case 'drift: a listing that differs from the Release body fails' 1 "$root" 'The fleet is live.'
 run_case 'drift: the failure names the upstream value too' 1 "$root" 'Something else entirely.'
 
@@ -265,7 +265,7 @@ printf '%s\n' 'One.
 
 Two.' > "${scratch}/drift-paragraph-body.txt"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/drift-paragraph-body.txt"
-write_vendored_body "$root" "v${FIXTURE_VERSION}" 'One.
+write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" 'One.
 Two.'
 run_case 'drift: a body differing only in a paragraph break still fails' 1 "$root" 'release-notes drift'
 
@@ -278,7 +278,7 @@ readonly BASE_BODY='The fleet is live.'
 root="$(make_fixture missing_manifest)"
 printf '%s\n' "$BASE_BODY" > "${scratch}/base-body.txt"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/base-body.txt"
-write_vendored_body "$root" "v${FIXTURE_VERSION}" "$BASE_BODY"
+write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" "$BASE_BODY"
 rm -f "${root}/${APP_ID}/umbrel-app.yml"
 run_case 'fail-closed: a missing manifest fails' 1 "$root" 'app manifest not found'
 
@@ -291,7 +291,7 @@ version: "${FIXTURE_VERSION}"
 port: 3007
 developer: Pipfox
 EOF
-write_vendored_body "$root" "v${FIXTURE_VERSION}" "$BASE_BODY"
+write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" "$BASE_BODY"
 run_case "fail-closed: an absent 'releaseNotes' fails" 1 "$root" "no 'releaseNotes' found"
 
 # `releaseNotes` appears twice. PyYAML keeps the last duplicate silently; the
@@ -300,7 +300,7 @@ run_case "fail-closed: an absent 'releaseNotes' fails" 1 "$root" "no 'releaseNot
 root="$(make_fixture duplicate_release_notes)"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/base-body.txt"
 printf 'releaseNotes: >-\n  a second, contradictory copy\n' >> "${root}/${APP_ID}/umbrel-app.yml"
-write_vendored_body "$root" "v${FIXTURE_VERSION}" "$BASE_BODY"
+write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" "$BASE_BODY"
 run_case "fail-closed: a duplicated 'releaseNotes' fails" 1 "$root" 'duplicate key'
 
 # The pinned version is not a semver, so no vendored directory name follows
@@ -315,7 +315,7 @@ releaseNotes: >-
   ${BASE_BODY}
 developer: Pipfox
 EOF
-write_vendored_body "$root" "v${FIXTURE_VERSION}" "$BASE_BODY"
+write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" "$BASE_BODY"
 run_case 'fail-closed: an unparseable version fails' 1 "$root" 'is not a semver'
 
 # The vendored body — the artefact that stands in for the live Release under the
@@ -324,15 +324,15 @@ run_case 'fail-closed: an unparseable version fails' 1 "$root" 'is not a semver'
 # absent committed copy, and it fails exactly the same way.
 root="$(make_fixture missing_vendored_body)"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/base-body.txt"
-mkdir -p "${root}/${VENDOR_REL_DIR}/v${FIXTURE_VERSION}"
+mkdir -p "${root}/$(vendor_rel_path "$FIXTURE_VERSION")"
 run_case 'fail-closed: a missing vendored Release body fails' 1 "$root" 'vendored release body not found'
 
 # The vendored body exists but is empty. An empty upstream Release body is a
 # hard failure, never an empty listing.
 root="$(make_fixture empty_vendored_body)"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/base-body.txt"
-mkdir -p "${root}/${VENDOR_REL_DIR}/v${FIXTURE_VERSION}"
-: > "${root}/${VENDOR_REL_DIR}/v${FIXTURE_VERSION}/release-notes.txt"
+mkdir -p "${root}/$(vendor_rel_path "$FIXTURE_VERSION")"
+: > "${root}/$(vendor_rel_path "$FIXTURE_VERSION" "$VENDOR_NOTES_NAME")"
 run_case 'fail-closed: an empty vendored Release body fails' 1 "$root" 'is empty'
 
 # No vendored directory at all.
@@ -345,15 +345,15 @@ run_case 'fail-closed: no vendored directory fails' 1 "$root" 'no vendored upstr
 # version-encoded directory name exists to close.
 root="$(make_fixture two_vendored_directories)"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/base-body.txt"
-write_vendored_body "$root" "v${FIXTURE_VERSION}" "$BASE_BODY"
-write_vendored_body "$root" "v${FIXTURE_OTHER_VERSION}" 'the previous release'
+write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" "$BASE_BODY"
+write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_OTHER_VERSION")" 'another release'
 run_case 'fail-closed: two vendored directories fail' 1 "$root" 'expected exactly one'
 
 # One vendored directory, named for a DIFFERENT version than the manifest pins —
 # a bump that forgot to re-vendor.
 root="$(make_fixture stale_vendored_directory)"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/base-body.txt"
-write_vendored_body "$root" "v${FIXTURE_OTHER_VERSION}" "$BASE_BODY"
+write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_OTHER_VERSION")" "$BASE_BODY"
 run_case 'fail-closed: a vendored directory naming another version fails' 1 "$root" "but the manifest pins ${FIXTURE_VERSION}"
 
 # The vendored root directory is gone entirely.

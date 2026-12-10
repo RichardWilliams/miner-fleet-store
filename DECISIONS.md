@@ -805,18 +805,19 @@ replacement rather than merely a critic.
 
 ---
 
-## 18. Test fixtures never name a real store release
+## 18. Test suite sources never spell a real store release
 
-**Statement.** Every version and image digest a test suite builds a fixture
-from is a fixture value, never a real store release. Fixture versions sit in
-`0.0.x`, below the store's first release, and fixture digests name no image.
-The values are declared once, in the shared test harness, as
-`FIXTURE_VERSION`, `FIXTURE_OTHER_VERSION`, `FIXTURE_DIGEST` and
-`FIXTURE_OTHER_DIGEST`. Each suite derives its pins, vendored paths, fixture
-bodies and expected messages from those names. The two versions imply no order.
-A case that needs a "previous" and a "target" version may take them either way
-round, because nothing in this repo requires a release to move forward:
-`scripts/release.sh` checks only that the version is a semver.
+**Statement.** No test suite's source spells a real store release version or a
+real image digest. The stand-in pins the suites share are declared once, in
+the shared test harness, as `FIXTURE_VERSION`, `FIXTURE_OTHER_VERSION`,
+`FIXTURE_DIGEST` and `FIXTURE_OTHER_DIGEST`: versions in `0.0.x`, below the
+store's first release, and digests that name no image. Each suite derives the
+pins, vendored paths, fixture bodies and expected messages built on a shared
+pin from those names. A value only one case needs, such as a third version or
+a per-platform digest, is spelled in that suite as another `0.0.x` version or
+another digest that names no image. One suite, `tests/test-release-commit.sh`,
+exists to act on the real release history: it reads the current version from
+the tree at run time, derives the next one, and spells neither.
 
 **Why.** `scripts/release.sh` deletes the outgoing release's vendored
 directory. The pre-commit dangling-reference check then searches the tracked
@@ -830,17 +831,19 @@ way.
 
 The fix removes the coupling where it starts. Changing the checker would
 weaken it for real references. Committing with `--no-verify` would skip every
-pre-commit step, not just this one. Declaring the values once stops a later
-suite from spelling a real version again. And `tests/test-release-commit.sh`
+pre-commit step, not just this one. Declaring the shared values once gives a
+later suite one place to take a pin from. And `tests/test-release-commit.sh`
 makes a release-shaped commit through the real hook on every local-CI and CI
 run, so a regression turns a step red instead of surfacing at the next bump.
 
-**How to apply.** A new or edited suite takes its versions and digests from
-the harness declarations. Where a case needs a third distinct version, it uses
-another `0.0.x` value. No fixture spells a version the store has released or
-could plausibly release, and no fixture uses a digest copied from a real image.
-Prose that records release history, such as this file and `DEPLOY.md`, is not
-a fixture, and this entry does not touch it.
+**How to apply.** A new or edited suite builds a shared pin from the harness
+declarations, and gives any value only one case needs a `0.0.x` version or a
+digest that names no image. No suite source spells a version the store has
+released or could plausibly release, or a digest copied from a real image. A
+suite that must exercise the real release history reads it from the tree at
+run time instead of naming it. Prose that records release history, such as
+this file and `DEPLOY.md`, is not a suite source, and this entry does not
+touch it.
 
 **Revisit if.** The store ever publishes a `0.0.x` version. Or the
 dangling-reference check stops reading a literal path suffix as a reference: a
