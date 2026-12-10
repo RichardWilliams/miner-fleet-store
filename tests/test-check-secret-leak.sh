@@ -87,9 +87,9 @@ readonly SECRET_NAMES=(
   'an sk- style API key'
 )
 
-# The shipped-shape release body. It deliberately carries the private-range
-# subnet, a loopback address and a CIDR mask, because that is what this app's
-# real operator guidance says and none of it may be refused.
+# A release body that deliberately carries a private-range subnet, a loopback
+# address and a CIDR mask. Operator guidance for this app names values of these
+# kinds (DEPLOY.md § 6 sets the subnet one), and none of them may be refused.
 readonly CLEAN_BODY="Miner Fleet ${PINNED}"'
 
 Firmware versions are now visible across the fleet.
@@ -177,11 +177,11 @@ printf 'refusal named the category and not the credential\n'
 NOECHO
 
 # ---------------------------------------------------------------------------
-# THE SHIPPED SHAPE PASSES — including the operator guidance that names a
-# private-range subnet, a docker-bridge range and a loopback address. This case
+# THE OPERATOR GUIDANCE PASSES — the private-range subnet, the docker-bridge
+# range and the loopback address it names. This case
 # is the mechanical record of DECISIONS.md entry 15's refusal to gate on IP
 # literals: a check that blocked them would block every release that explains
-# subnet configuration, which is most of them.
+# subnet configuration.
 # ---------------------------------------------------------------------------
 root="$(make_fixture clean)"
 run_case 'clean: a release body carrying private-range and loopback addresses passes' \
@@ -251,7 +251,7 @@ run_case 'file: a credential in a stray file under the vendored root fails' \
 # past a hidden file and reported the same count as a clean tree — not scanned,
 # not counted, not acknowledged. The two-artefact backstop below does not cover
 # it: a dotfile sitting beside the two files the driver always writes leaves
-# that backstop satisfied. These three cases pin each half of the gap — the
+# that backstop satisfied. These cases pin the gap — the
 # hidden file, the hidden directory, and the count that has to move.
 # ---------------------------------------------------------------------------
 root="$(make_fixture dotfile_secret)"

@@ -3,7 +3,7 @@
 # Tests for scripts/release.sh.
 #
 # Every case builds its own miniature store repo under the harness scratch dir —
-# the driver, the three gates it runs, the libraries they source, an app
+# the driver, the gates it runs, the libraries they source, an app
 # manifest and compose file pinned at a previous version, and a git work tree
 # with a bare local remote (codespace docs/testing-standards.md § 4.1, hermetic
 # fixtures). The remote is there to be asserted EMPTY: the driver commits and
@@ -533,7 +533,7 @@ assert_case 'vendor: the previous version directory is removed' 1 '' \
 # gates fire when the driver is INVOKED and evaluate HEAD as it stands then —
 # the commit BEFORE the bump. A push from inside the driver would therefore
 # carry a SHA nothing had validated, so the driver commits and hands the push
-# back. These four cases assert that against real artefacts: the bare remote
+# back. These cases assert that against real artefacts: the bare remote
 # beside the fixture, the fixture's own git history, and the stub's log of
 # every `gh pr create` it was asked for.
 # ---------------------------------------------------------------------------
@@ -861,7 +861,7 @@ assert_case 'hand-off: the printed gh pr create carries the right --repo, --head
 # EVERY DECLARED GATE ALSO RUNS AT PUSH TIME. `.local-ci.yml` is the one site
 # naming these gates that can neither read RELEASE_GATES nor be built from it —
 # it is YAML, it can source nothing, and it carries a named step, a timeout and a
-# rationale per gate as well as six test suites. So the agreement is asserted
+# rationale per gate as well as its test suites. So the agreement is asserted
 # instead of assumed: a gate added to the array and forgotten there would run at
 # bump time and never at push time, which is the silent half of exactly the drift
 # the single declaration exists to end.

@@ -226,8 +226,8 @@ write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" "$FOLDING_BO
 run_case 'round-trip: a byte-perfect body emitted as a folded scalar passes' 0 "$root" 'OK'
 
 # The same shape with a real-looking body: soft-wrapped prose paragraphs plus an
-# indented bullet block, which is how every shipped first-party manifest and
-# this repo's own listing are spelled.
+# indented bullet block, which is how every shipped first-party manifest is
+# spelled.
 readonly REALISTIC_BODY="Miner Fleet ${FIXTURE_VERSION}"'
 
 Firmware versions are now visible across the fleet. Each board shows the
