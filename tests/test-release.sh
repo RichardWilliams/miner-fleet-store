@@ -294,7 +294,7 @@ make_fixture() {
   local name="$1"
   local root="${scratch}/${name}"
   mkdir -p "${root}/scripts/lib" "${root}/${APP_ID}" \
-    "${root}/${VENDOR_REL_DIR}/v${PREVIOUS_VERSION}" "${root}/fake-bin" "${root}/.stub"
+    "${root}/$(vendor_rel_path "$PREVIOUS_VERSION")" "${root}/fake-bin" "${root}/.stub"
 
   cp "$SCRIPT_UNDER_TEST" "${root}/scripts/release.sh"
   chmod +x "${root}/scripts/release.sh"
@@ -309,7 +309,7 @@ make_fixture() {
   cp "$PARSER_LIB" "${root}/scripts/lib/manifest_data.py"
   cp "$PATTERNS_LIB" "${root}/scripts/lib/secret-patterns.sh"
 
-  cat > "${root}/${APP_ID}/umbrel-app.yml" <<EOF
+  cat > "${root}/${MANIFEST_REL_PATH}" <<EOF
 manifestVersion: 1
 id: ${APP_ID}
 name: Miner Fleet
@@ -320,14 +320,14 @@ releaseNotes: >-
 # A load-bearing comment the surgery must not delete.
 developer: Pipfox
 EOF
-  printf '%s\n' "$PREVIOUS_BODY" > "${root}/${VENDOR_REL_DIR}/v${PREVIOUS_VERSION}/release-notes.txt"
-  printf '%s\n' "$CONTRACT_JSON" > "${root}/${VENDOR_REL_DIR}/v${PREVIOUS_VERSION}/contract.json"
+  printf '%s\n' "$PREVIOUS_BODY" > "${root}/$(vendor_rel_path "$PREVIOUS_VERSION" "$VENDOR_NOTES_NAME")"
+  printf '%s\n' "$CONTRACT_JSON" > "${root}/$(vendor_rel_path "$PREVIOUS_VERSION" "$VENDOR_CONTRACT_NAME")"
   python3 "${root}/scripts/lib/manifest_data.py" set-block \
-    "${root}/${APP_ID}/umbrel-app.yml" releaseNotes \
-    "${root}/${VENDOR_REL_DIR}/v${PREVIOUS_VERSION}/release-notes.txt" \
+    "${root}/${MANIFEST_REL_PATH}" releaseNotes \
+    "${root}/$(vendor_rel_path "$PREVIOUS_VERSION" "$VENDOR_NOTES_NAME")" \
     "$NOTES_BLOCK_INDENT"
 
-  printf '%s\n' "$COMPOSE_BODY" > "${root}/${APP_ID}/docker-compose.yml"
+  printf '%s\n' "$COMPOSE_BODY" > "${root}/${COMPOSE_REL_PATH}"
 
   printf '%s\n' "$INSPECT_OUTPUT" > "${root}/.stub/inspect.out"
   printf '%s\n' "$RELEASE_BODY" > "${root}/.stub/release-body.txt"
@@ -496,19 +496,19 @@ run_release 'release: a clean run succeeds' 0 'done' "$root" "$TARGET_VERSION"
 
 assert_case 'digest: the pinned digest is the TOP-LEVEL Digest, not the indented per-platform one' \
   0 "${TARGET_VERSION}@${INDEX_DIGEST}" \
-  grep -F 'image:' "${root}/${APP_ID}/docker-compose.yml"
+  grep -F 'image:' "${root}/${COMPOSE_REL_PATH}"
 
 assert_case 'digest: the per-platform digest from the Manifests list is never pinned' \
-  1 '' grep -F "$PLATFORM_DIGEST" "${root}/${APP_ID}/docker-compose.yml"
+  1 '' grep -F "$PLATFORM_DIGEST" "${root}/${COMPOSE_REL_PATH}"
 
 assert_case 'bump: the manifest version is rewritten' 0 "$TARGET_VERSION" \
-  python3 "$PARSER_LIB" get "${root}/${APP_ID}/umbrel-app.yml" version
+  python3 "$PARSER_LIB" get "${root}/${MANIFEST_REL_PATH}" version
 
 assert_case 'bump: the listing carries the upstream Release body' 0 'Firmware versions are now visible' \
-  python3 "$PARSER_LIB" get "${root}/${APP_ID}/umbrel-app.yml" releaseNotes
+  python3 "$PARSER_LIB" get "${root}/${MANIFEST_REL_PATH}" releaseNotes
 
 assert_case 'bump: the manifest surgery preserved the surrounding comment' 0 'load-bearing comment' \
-  grep -F '# A load-bearing comment' "${root}/${APP_ID}/umbrel-app.yml"
+  grep -F '# A load-bearing comment' "${root}/${MANIFEST_REL_PATH}"
 
 assert_case 'bump: version drift passes against the written tree' 0 'OK' \
   bash "${root}/scripts/check-version-drift.sh"
@@ -523,10 +523,10 @@ assert_case 'bump: the credential gate passes against the written tree' 0 'OK' \
   bash "${root}/scripts/check-secret-leak.sh"
 
 assert_case 'vendor: the new version directory is written' 0 '' \
-  test -f "${root}/${VENDOR_REL_DIR}/v${TARGET_VERSION}/contract.json"
+  test -f "${root}/$(vendor_rel_path "$TARGET_VERSION" "$VENDOR_CONTRACT_NAME")"
 
 assert_case 'vendor: the previous version directory is removed' 1 '' \
-  test -d "${root}/${VENDOR_REL_DIR}/v${PREVIOUS_VERSION}"
+  test -d "${root}/$(vendor_rel_path "$PREVIOUS_VERSION")"
 
 # ---------------------------------------------------------------------------
 # THE DRIVER STOPS SHORT OF THE PUSH (DECISIONS.md entry 16). The push-time

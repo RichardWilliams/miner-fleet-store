@@ -134,7 +134,7 @@ make_fixture() {
   cp "$CONTEXT_LIB" "${root}/scripts/lib/repo-context.sh"
   cp "$PATTERNS_LIB" "${root}/scripts/lib/secret-patterns.sh"
 
-  cat > "${root}/${APP_ID}/umbrel-app.yml" <<EOF
+  cat > "${root}/${MANIFEST_REL_PATH}" <<EOF
 manifestVersion: 1
 id: ${APP_ID}
 name: Miner Fleet
@@ -145,7 +145,7 @@ releaseNotes: >-
 developer: Pipfox
 EOF
 
-  printf '%s\n' "$CLEAN_COMPOSE" > "${root}/${APP_ID}/docker-compose.yml"
+  printf '%s\n' "$CLEAN_COMPOSE" > "${root}/${COMPOSE_REL_PATH}"
   printf '%s\n' "$CLEAN_BODY" \
     > "${root}/$(vendor_rel_path "$PINNED" "$VENDOR_NOTES_NAME")"
   printf '%s\n' "$CLEAN_CONTRACT" \
@@ -227,13 +227,13 @@ assert_case 'file: the contract refusal never echoes the matched text' \
 # other — this gate is what closes that route.
 root="$(make_fixture manifest_secret)"
 printf 'releaseNotes: >-\n  token %s\n' "${SECRET_VALUES[1]}" \
-  >> "${root}/${APP_ID}/umbrel-app.yml"
+  >> "${root}/${MANIFEST_REL_PATH}"
 run_case 'file: a credential in the app manifest fails' 1 "$root" 'a GitHub token'
 
 # The compose file, which is rewritten by the same bump and ships to the box.
 root="$(make_fixture compose_secret)"
 printf '    environment:\n      KEY: %s\n' "${SECRET_VALUES[4]}" \
-  >> "${root}/${APP_ID}/docker-compose.yml"
+  >> "${root}/${COMPOSE_REL_PATH}"
 run_case 'file: a credential in the compose file fails' 1 "$root" 'an sk- style API key'
 
 # A file nobody expected, at the vendored root rather than inside a version
@@ -280,11 +280,11 @@ run_case 'dotfile: a clean hidden file is counted, not silently passed over' \
 # because it would look like coverage.
 # ---------------------------------------------------------------------------
 root="$(make_fixture missing_manifest)"
-rm -f "${root}/${APP_ID}/umbrel-app.yml"
+rm -f "${root}/${MANIFEST_REL_PATH}"
 run_case 'fail-closed: a missing manifest fails' 1 "$root" 'app manifest not found'
 
 root="$(make_fixture missing_compose)"
-rm -f "${root}/${APP_ID}/docker-compose.yml"
+rm -f "${root}/${COMPOSE_REL_PATH}"
 run_case 'fail-closed: a missing compose file fails' 1 "$root" 'compose file not found'
 
 root="$(make_fixture missing_vendor_root)"

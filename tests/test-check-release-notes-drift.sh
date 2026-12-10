@@ -116,7 +116,7 @@ make_fixture() {
 # indentation. $1 = root, $2 = version, $3 = body file.
 write_emitted_manifest() {
   local root="$1" version="$2" body_file="$3"
-  cat > "${root}/${APP_ID}/umbrel-app.yml" <<EOF
+  cat > "${root}/${MANIFEST_REL_PATH}" <<EOF
 manifestVersion: 1
 id: ${APP_ID}
 name: Miner Fleet
@@ -127,7 +127,7 @@ releaseNotes: >-
 developer: Pipfox
 EOF
   python3 "${root}/scripts/lib/manifest_data.py" set-block \
-    "${root}/${APP_ID}/umbrel-app.yml" releaseNotes "$body_file" \
+    "${root}/${MANIFEST_REL_PATH}" releaseNotes "$body_file" \
     "$NOTES_BLOCK_INDENT"
 }
 
@@ -279,12 +279,12 @@ root="$(make_fixture missing_manifest)"
 printf '%s\n' "$BASE_BODY" > "${scratch}/base-body.txt"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/base-body.txt"
 write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" "$BASE_BODY"
-rm -f "${root}/${APP_ID}/umbrel-app.yml"
+rm -f "${root}/${MANIFEST_REL_PATH}"
 run_case 'fail-closed: a missing manifest fails' 1 "$root" 'app manifest not found'
 
 # `releaseNotes` is absent entirely.
 root="$(make_fixture absent_release_notes)"
-cat > "${root}/${APP_ID}/umbrel-app.yml" <<EOF
+cat > "${root}/${MANIFEST_REL_PATH}" <<EOF
 manifestVersion: 1
 id: ${APP_ID}
 version: "${FIXTURE_VERSION}"
@@ -299,14 +299,14 @@ run_case "fail-closed: an absent 'releaseNotes' fails" 1 "$root" "no 'releaseNot
 # authoritative and picking one would be a guess.
 root="$(make_fixture duplicate_release_notes)"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/base-body.txt"
-printf 'releaseNotes: >-\n  a second, contradictory copy\n' >> "${root}/${APP_ID}/umbrel-app.yml"
+printf 'releaseNotes: >-\n  a second, contradictory copy\n' >> "${root}/${MANIFEST_REL_PATH}"
 write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" "$BASE_BODY"
 run_case "fail-closed: a duplicated 'releaseNotes' fails" 1 "$root" 'duplicate key'
 
 # The pinned version is not a semver, so no vendored directory name follows
 # from it.
 root="$(make_fixture unparseable_version)"
-cat > "${root}/${APP_ID}/umbrel-app.yml" <<EOF
+cat > "${root}/${MANIFEST_REL_PATH}" <<EOF
 manifestVersion: 1
 id: ${APP_ID}
 version: "not-a-version"
