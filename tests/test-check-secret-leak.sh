@@ -58,7 +58,9 @@ source "$harness"
 # Fixture material.
 # ---------------------------------------------------------------------------
 
-readonly PINNED="0.3.0"
+# The pinned version comes from the harness, which declares it once
+# (DECISIONS.md entry 18).
+readonly PINNED="$FIXTURE_VERSION"
 
 # One row per category in scripts/lib/secret-patterns.sh, plus the label each is
 # expected to be reported under. Index-aligned, for the same reason the library's
@@ -88,7 +90,7 @@ readonly SECRET_NAMES=(
 # The shipped-shape release body. It deliberately carries the private-range
 # subnet, a loopback address and a CIDR mask, because that is what this app's
 # real operator guidance says and none of it may be refused.
-readonly CLEAN_BODY='Miner Fleet 0.3.0
+readonly CLEAN_BODY="Miner Fleet ${PINNED}"'
 
 Firmware versions are now visible across the fleet.
 
@@ -335,7 +337,7 @@ run_case 'fail-closed: a vendored entry that is not a regular file fails' \
 # a gate that cried wolf on ordinary release notes would be turned off.
 # ---------------------------------------------------------------------------
 root="$(make_fixture near_miss_prose)"
-printf '%s\n' 'Miner Fleet 0.3.0
+printf '%s\n' "Miner Fleet ${PINNED}"'
 
 The task-oriented dashboard now shows firmware. See the getting-started guide at
 https://example.invalid/docs/getting-started-with-miner-fleet-and-your-boards.

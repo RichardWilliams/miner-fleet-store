@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
 # Shared harness for this repo's bash check suites. It owns the scratch
-# directory every fixture is built under, the single cleanup trap, the pass/fail
-# counters, the case runner, and the summary line.
+# directory every fixture is built under, the single cleanup trap, the fixture
+# versions and digests, the pass/fail counters, the case runner, and the summary
+# line.
 #
 # It knows nothing about any individual check: `assert_case` takes the command
 # to run as trailing arguments, so each suite resolves its own script under test
@@ -24,6 +25,23 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 scratch="$(mktemp -d)"
+
+# The versions and image digests every fixture is spelled with, declared once
+# (DECISIONS.md entry 18). They are never a real store release: the versions sit
+# in 0.0.x, below the store's first release, and the digests name no image. A
+# fixture spelled with a real release couples the suites to the release history.
+# Then the pre-commit dangling-reference check reads a scratch path such as
+# `v<outgoing>/release-notes.txt` as a reference to the file scripts/release.sh
+# deletes, and refuses the release commit (issue #26).
+#
+# They are `export`ed because the suites that source this file read them, the
+# convention scripts/lib/repo-context.sh states for its own constants: the
+# export declares a scope wider than this file. Nothing reads them out of the
+# environment.
+export FIXTURE_VERSION="0.0.0"
+export FIXTURE_OTHER_VERSION="0.0.1"
+export FIXTURE_DIGEST="sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+export FIXTURE_OTHER_DIGEST="sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
 
 failures=0
 passes=0

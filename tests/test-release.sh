@@ -48,15 +48,6 @@ source "$CONTEXT_LIB"
 # shellcheck source=SCRIPTDIR/../scripts/lib/release-context.sh
 source "$RELEASE_LIB"
 
-readonly PREVIOUS_VERSION="0.2.0"
-readonly TARGET_VERSION="0.3.0"
-readonly PREVIOUS_DIGEST="sha256:83de64211b8e6b0293df25fa718d387f5a07e8c841da80b5792213461f3d50ab"
-readonly INDEX_DIGEST="sha256:27c16fba762479efa4773aa477ede79e96f67bb633c554baa1d820f0429419f8"
-# The per-platform digest that sits in the indented `Manifests:` list. Reading
-# it instead of the index digest is the mistake DECISIONS.md entry 4 names, and
-# it is what the fixture inspect output is built to tempt.
-readonly PLATFORM_DIGEST="sha256:1111111111111111111111111111111111111111111111111111111111111111"
-
 for required in "$SCRIPT_UNDER_TEST" "$COMMON_LIB" "$CONTEXT_LIB" "$RELEASE_LIB" \
   "$PARSER_LIB" "$PATTERNS_LIB"; do
   [[ -f "$required" ]] || {
@@ -79,6 +70,17 @@ harness="${script_dir}/lib/bash-test-harness.sh"
 # shellcheck source=SCRIPTDIR/lib/bash-test-harness.sh
 source "$harness"
 
+# The fixture versions and digests come from the harness, which declares them
+# once (DECISIONS.md entry 18).
+readonly PREVIOUS_VERSION="$FIXTURE_OTHER_VERSION"
+readonly TARGET_VERSION="$FIXTURE_VERSION"
+readonly PREVIOUS_DIGEST="$FIXTURE_OTHER_DIGEST"
+readonly INDEX_DIGEST="$FIXTURE_DIGEST"
+# The per-platform digest that sits in the indented `Manifests:` list. Reading
+# it instead of the index digest is the mistake DECISIONS.md entry 4 names, and
+# it is what the fixture inspect output is built to tempt.
+readonly PLATFORM_DIGEST="sha256:1111111111111111111111111111111111111111111111111111111111111111"
+
 # ---------------------------------------------------------------------------
 # Canned upstream answers.
 # ---------------------------------------------------------------------------
@@ -96,8 +98,8 @@ Manifests:
 INSPECT
 )"
 
-RELEASE_BODY="$(cat <<'BODY'
-Miner Fleet 0.3.0
+RELEASE_BODY="$(cat <<BODY
+Miner Fleet ${TARGET_VERSION}
 
 Firmware versions are now visible across the fleet. Each board shows the
 firmware it is running alongside the latest release published for its model.
@@ -109,8 +111,8 @@ Two fixes to how the app watches your fleet:
 BODY
 )"
 
-PREVIOUS_BODY="$(cat <<'BODY'
-Miner Fleet 0.2.0
+PREVIOUS_BODY="$(cat <<BODY
+Miner Fleet ${PREVIOUS_VERSION}
 
 The fleet is live.
 BODY
@@ -776,8 +778,8 @@ run_release 'digest: inspect output with no top-level Digest line fails closed' 
 # It also pins the boundary the other way. The upstream git tag is spelled
 # `v${version}` too but is miner-fleet's, not this repo's, so the driver does NOT
 # route its `gh` reads through the vendored-name derivation — and the fail-closed
-# `gh` stub refuses any tag other than v0.3.0, so a driver that did would fail
-# this case rather than pass it quietly.
+# `gh` stub refuses any tag other than `v${TARGET_VERSION}`, so a driver that did
+# would fail this case rather than pass it quietly.
 # ---------------------------------------------------------------------------
 root="$(make_fixture redeclared_dir_name)"
 redeclare_vendor_dir_name "${root}/scripts/lib/repo-context.sh" 'rel-'

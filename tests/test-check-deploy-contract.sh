@@ -25,7 +25,6 @@ readonly CONTEXT_LIB="${repo_root}/scripts/lib/repo-context.sh"
 readonly PARSER_LIB="${repo_root}/scripts/lib/manifest_data.py"
 readonly APP_ID="pipfox-miner-fleet"
 readonly VENDOR_DIR="upstream"
-readonly PINNED="0.3.0"
 
 for required in "$SCRIPT_UNDER_TEST" "$COMMON_LIB" "$CONTEXT_LIB" "$PARSER_LIB"; do
   [[ -f "$required" ]] || {
@@ -42,9 +41,14 @@ harness="${script_dir}/lib/bash-test-harness.sh"
 # shellcheck source=SCRIPTDIR/lib/bash-test-harness.sh
 source "$harness"
 
+# The pinned version comes from the harness, which declares it once
+# (DECISIONS.md entry 18).
+readonly PINNED="$FIXTURE_VERSION"
+
 # ---------------------------------------------------------------------------
-# Fixture material. Both bodies come from quoted heredocs so `${APP_DATA_DIR}`
-# stays literal and the single quotes inside the healthcheck command survive.
+# Fixture material. The contract comes from a quoted heredoc. The composes come
+# from unquoted ones, so the pinned image reference expands from the harness
+# constants, and `\${APP_DATA_DIR}` is escaped so it stays literal.
 # ---------------------------------------------------------------------------
 
 BASE_CONTRACT="$(cat <<'CONTRACT'
@@ -73,7 +77,7 @@ BASE_CONTRACT="$(cat <<'CONTRACT'
 CONTRACT
 )"
 
-BASE_COMPOSE="$(cat <<'COMPOSE'
+BASE_COMPOSE="$(cat <<COMPOSE
 services:
   app_proxy:
     environment:
@@ -81,22 +85,22 @@ services:
       APP_PORT: 3000
 
   server:
-    image: ghcr.io/richardwilliams/miner-fleet:0.3.0@sha256:27c16fba762479efa4773aa477ede79e96f67bb633c554baa1d820f0429419f8
+    image: ghcr.io/richardwilliams/miner-fleet:${PINNED}@${FIXTURE_DIGEST}
     restart: on-failure
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
     volumes:
-      - ${APP_DATA_DIR}/data:/data
+      - \${APP_DATA_DIR}/data:/data
     env_file:
-      - path: ${APP_DATA_DIR}/data/config.env
+      - path: \${APP_DATA_DIR}/data/config.env
         required: false
 COMPOSE
 )"
 
 # The same compose with the required key declared on the server service — the
 # satisfying shape for a non-empty required set.
-COMPOSE_WITH_ENVIRONMENT="$(cat <<'COMPOSE'
+COMPOSE_WITH_ENVIRONMENT="$(cat <<COMPOSE
 services:
   app_proxy:
     environment:
@@ -104,22 +108,22 @@ services:
       APP_PORT: 3000
 
   server:
-    image: ghcr.io/richardwilliams/miner-fleet:0.3.0@sha256:27c16fba762479efa4773aa477ede79e96f67bb633c554baa1d820f0429419f8
+    image: ghcr.io/richardwilliams/miner-fleet:${PINNED}@${FIXTURE_DIGEST}
     environment:
       MINER_FLEET_LICENCE_KEY: supplied-by-the-packaging
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
     volumes:
-      - ${APP_DATA_DIR}/data:/data
+      - \${APP_DATA_DIR}/data:/data
     env_file:
-      - path: ${APP_DATA_DIR}/data/config.env
+      - path: \${APP_DATA_DIR}/data/config.env
         required: false
 COMPOSE
 )"
 
 # The same compose whose env_file is declared REQUIRED — compose itself refuses
 # to start without the file, which is the other way a key can be guaranteed.
-COMPOSE_WITH_REQUIRED_ENV_FILE="$(cat <<'COMPOSE'
+COMPOSE_WITH_REQUIRED_ENV_FILE="$(cat <<COMPOSE
 services:
   app_proxy:
     environment:
@@ -127,13 +131,13 @@ services:
       APP_PORT: 3000
 
   server:
-    image: ghcr.io/richardwilliams/miner-fleet:0.3.0@sha256:27c16fba762479efa4773aa477ede79e96f67bb633c554baa1d820f0429419f8
+    image: ghcr.io/richardwilliams/miner-fleet:${PINNED}@${FIXTURE_DIGEST}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
     volumes:
-      - ${APP_DATA_DIR}/data:/data
+      - \${APP_DATA_DIR}/data:/data
     env_file:
-      - path: ${APP_DATA_DIR}/data/config.env
+      - path: \${APP_DATA_DIR}/data/config.env
         required: true
 COMPOSE
 )"
@@ -279,7 +283,7 @@ run_case 'fail-closed: a missing compose file fails' 1 "$root" 'compose file not
 # where this gate looks — which is what makes "never main, never unpinned"
 # checkable with no network at all.
 # ---------------------------------------------------------------------------
-root="$(make_fixture pinned_tag_only "$BASE_CONTRACT" "$BASE_COMPOSE" 'v0.2.0')"
+root="$(make_fixture pinned_tag_only "$BASE_CONTRACT" "$BASE_COMPOSE" "v${FIXTURE_OTHER_VERSION}")"
 run_case 'pinned tag: a contract vendored under another version is not read' 1 "$root" "${VENDOR_DIR}/v${PINNED}/contract.json"
 
 root="$(make_fixture unparseable_pin "$BASE_CONTRACT" "$BASE_COMPOSE" "v${PINNED}")"

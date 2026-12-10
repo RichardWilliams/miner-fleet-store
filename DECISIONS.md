@@ -28,6 +28,10 @@ lives and what it deliberately does not refuse, where the driver stops — at
 the commit, with the push left to the operator — and the duplicate-block
 waiver every future release bump re-trips and clears.
 
+Entry 18 is appended by the PR closing `#26`, which decoupled the test fixtures
+from the store's real release versions. That coupling had blocked a release
+commit at the pre-commit dangling-reference check.
+
 ---
 
 ## 1. Store id `pipfox`, app id `pipfox-miner-fleet`, app directory name equal to the app id, compose service named `server`
@@ -798,3 +802,47 @@ gate can compare the listing against something other than a committed copy
 without losing the fail-closed, zero-network property entry 13 records — at
 which point the vendored artefact, and the duplication with it, has a
 replacement rather than merely a critic.
+
+---
+
+## 18. Test fixtures never name a real store release
+
+**Statement.** Every version and image digest a test suite builds a fixture
+from is a fixture value, never a real store release. Fixture versions sit in
+`0.0.x`, below the store's first release, and fixture digests name no image.
+The values are declared once, in the shared test harness, as
+`FIXTURE_VERSION`, `FIXTURE_OTHER_VERSION`, `FIXTURE_DIGEST` and
+`FIXTURE_OTHER_DIGEST`. Each suite derives its pins, vendored paths, fixture
+bodies and expected messages from those names. The two versions imply no order.
+A case that needs a "previous" and a "target" version may take them either way
+round, because nothing in this repo requires a release to move forward:
+`scripts/release.sh` checks only that the version is a semver.
+
+**Why.** `scripts/release.sh` deletes the outgoing release's vendored
+directory. The pre-commit dangling-reference check then searches the tracked
+tree for each deleted file's shortest unique path suffix, as a literal string.
+That check is a canonical codespace file, and the search is correct for real
+references. A suite spelled the outgoing version's vendored release-notes path
+inside a scratch fixture path, and the check read it as a reference to the
+deleted file. So the miner-fleet 0.4.0 bump could not be committed (`#26`).
+Every release whose outgoing version a fixture named would be blocked the same
+way.
+
+The fix removes the coupling where it starts. Changing the checker would
+weaken it for real references. Committing with `--no-verify` would skip every
+pre-commit step, not just this one. Declaring the values once stops a later
+suite from spelling a real version again. And `tests/test-release-commit.sh`
+makes a release-shaped commit through the real hook on every local-CI and CI
+run, so a regression turns a step red instead of surfacing at the next bump.
+
+**How to apply.** A new or edited suite takes its versions and digests from
+the harness declarations. Where a case needs a third distinct version, it uses
+another `0.0.x` value. No fixture spells a version the store has released or
+could plausibly release, and no fixture uses a digest copied from a real image.
+Prose that records release history, such as this file and `DEPLOY.md`, is not
+a fixture, and this entry does not touch it.
+
+**Revisit if.** The store ever publishes a `0.0.x` version. Or the
+dangling-reference check stops reading a literal path suffix as a reference: a
+fixture that names a real release would then block nothing, but the single
+declaration would still keep the suites from drifting apart.

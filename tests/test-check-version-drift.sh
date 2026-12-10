@@ -83,13 +83,13 @@ run_case() {
   assert_case "$1" "$2" "$4" bash "${3}/scripts/check-version-drift.sh"
 }
 
-readonly GOOD_IMAGE='    image: ghcr.io/richardwilliams/miner-fleet:0.1.0@sha256:da0e81a0f568255bd6dac6f12274c9aec88661bba9a49057cfb57b5974e74c01'
+readonly GOOD_IMAGE="    image: ghcr.io/richardwilliams/miner-fleet:${FIXTURE_VERSION}@${FIXTURE_DIGEST}"
 
 # ---------------------------------------------------------------------------
 # Case 1 — MATCH. Manifest and compose agree; the check passes.
 # ---------------------------------------------------------------------------
-root="$(make_fixture match 'version: "0.1.0"' "$GOOD_IMAGE")"
-run_case 'match: manifest 0.1.0 == compose 0.1.0 passes' 0 "$root" 'OK'
+root="$(make_fixture match "version: \"${FIXTURE_VERSION}\"" "$GOOD_IMAGE")"
+run_case "match: manifest ${FIXTURE_VERSION} == compose ${FIXTURE_VERSION} passes" 0 "$root" 'OK'
 
 # ---------------------------------------------------------------------------
 # Cases 1a-1d — LEGITIMATE VARIANTS must PASS.
@@ -103,16 +103,16 @@ run_case 'match: manifest 0.1.0 == compose 0.1.0 passes' 0 "$root" 'OK'
 # safe, which is why it survived review until a reviewer ran the variants by
 # hand. Asymmetric coverage is the defect these cases close.
 # ---------------------------------------------------------------------------
-root="$(make_fixture variant_single_quote "version: '0.1.0'" "$GOOD_IMAGE")"
+root="$(make_fixture variant_single_quote "version: '${FIXTURE_VERSION}'" "$GOOD_IMAGE")"
 run_case 'variant: single-quoted version passes' 0 "$root" 'OK'
 
-root="$(make_fixture variant_unquoted 'version: 0.1.0' "$GOOD_IMAGE")"
+root="$(make_fixture variant_unquoted "version: ${FIXTURE_VERSION}" "$GOOD_IMAGE")"
 run_case 'variant: unquoted version passes' 0 "$root" 'OK'
 
-root="$(make_fixture variant_manifest_comment 'version: "0.1.0"  # bumped by the release procedure' "$GOOD_IMAGE")"
+root="$(make_fixture variant_manifest_comment "version: \"${FIXTURE_VERSION}\"  # bumped by the release procedure" "$GOOD_IMAGE")"
 run_case 'variant: trailing comment on version passes' 0 "$root" 'OK'
 
-root="$(make_fixture variant_compose_comment 'version: "0.1.0"' "${GOOD_IMAGE}  # index digest, not per-platform")"
+root="$(make_fixture variant_compose_comment "version: \"${FIXTURE_VERSION}\"" "${GOOD_IMAGE}  # index digest, not per-platform")"
 run_case 'variant: trailing comment on image passes' 0 "$root" 'OK'
 
 # ---------------------------------------------------------------------------
@@ -128,36 +128,37 @@ run_case 'variant: trailing comment on image passes' 0 "$root" 'OK'
 # case (a) passed its exit-code check even while broken, because it reported
 # agreement on the comment's version rather than the real pin.
 # ---------------------------------------------------------------------------
-root="$(make_fixture adversarial_masks_drift 'version: "0.2.0"' "${GOOD_IMAGE}  # bumping to richardwilliams/miner-fleet:0.2.0")"
-run_case 'adversarial: comment naming the manifest version must NOT mask real drift' 1 "$root" "pins image tag '0.1.0'"
+root="$(make_fixture adversarial_masks_drift "version: \"${FIXTURE_OTHER_VERSION}\"" "${GOOD_IMAGE}  # bumping to richardwilliams/miner-fleet:${FIXTURE_OTHER_VERSION}")"
+run_case 'adversarial: comment naming the manifest version must NOT mask real drift' 1 "$root" "pins image tag '${FIXTURE_VERSION}'"
 
-root="$(make_fixture adversarial_false_reject 'version: "0.1.0"' "${GOOD_IMAGE}  # previously pinned richardwilliams/miner-fleet:0.0.9")"
-run_case 'adversarial: comment naming an older version must NOT cause a false reject' 0 "$root" 'agree on 0.1.0'
+root="$(make_fixture adversarial_false_reject "version: \"${FIXTURE_VERSION}\"" "${GOOD_IMAGE}  # previously pinned richardwilliams/miner-fleet:0.0.9")"
+run_case 'adversarial: comment naming a different version must NOT cause a false reject' 0 "$root" "agree on ${FIXTURE_VERSION}"
 
 # The same collision class, applied to the MANIFEST side. Its extraction is
 # anchored and therefore safe by construction, but that was equally true of the
 # compose side by hand-tracing — right up until it wasn't. The lesson is
 # symmetric, so the coverage is too: a manual proof that a second occurrence
 # cannot be picked up is exactly the proof that failed twice already.
-root="$(make_fixture adversarial_manifest_comment 'version: "0.1.0"  # was version: 0.0.9 before the bump' "$GOOD_IMAGE")"
-run_case 'adversarial: comment naming another version on the version line does not shift extraction' 0 "$root" 'agree on 0.1.0'
+root="$(make_fixture adversarial_manifest_comment "version: \"${FIXTURE_VERSION}\"  # was version: 0.0.9 before the bump" "$GOOD_IMAGE")"
+run_case 'adversarial: comment naming another version on the version line does not shift extraction' 0 "$root" "agree on ${FIXTURE_VERSION}"
 
-root="$(make_fixture adversarial_manifest_drift 'version: "0.2.0"  # matches image tag 0.1.0' "$GOOD_IMAGE")"
-run_case 'adversarial: comment on the version line must NOT mask real drift' 1 "$root" "declares '0.2.0'"
+root="$(make_fixture adversarial_manifest_drift "version: \"${FIXTURE_OTHER_VERSION}\"  # matches image tag ${FIXTURE_VERSION}" "$GOOD_IMAGE")"
+run_case 'adversarial: comment on the version line must NOT mask real drift' 1 "$root" "declares '${FIXTURE_OTHER_VERSION}'"
 
 # The variants must still DETECT drift — a pattern loosened until it matches
 # anything would pass the four cases above while proving nothing. Single-quoted
 # and drifted must fail.
-root="$(make_fixture variant_quote_drift "version: '0.2.0'" "$GOOD_IMAGE")"
-run_case 'variant: single-quoted 0.2.0 vs compose 0.1.0 still fails' 1 "$root" 'version drift'
+root="$(make_fixture variant_quote_drift "version: '${FIXTURE_OTHER_VERSION}'" "$GOOD_IMAGE")"
+run_case "variant: single-quoted ${FIXTURE_OTHER_VERSION} vs compose ${FIXTURE_VERSION} still fails" 1 "$root" 'version drift'
 
 # ---------------------------------------------------------------------------
 # Case 2 — DRIFT. This is the real-world failure: a release PR bumps the
-# manifest and forgets the compose pin. Umbrel would display 0.2.0 while the box
-# runs 0.1.0. Must fail, and must name both values so the diagnosis is immediate.
+# manifest and forgets the compose pin. Umbrel would display one version while
+# the box runs another. Must fail, and must name both values so the diagnosis is
+# immediate.
 # ---------------------------------------------------------------------------
-root="$(make_fixture drift 'version: "0.2.0"' "$GOOD_IMAGE")"
-run_case 'drift: manifest 0.2.0 vs compose 0.1.0 fails' 1 "$root" 'version drift'
+root="$(make_fixture drift "version: \"${FIXTURE_OTHER_VERSION}\"" "$GOOD_IMAGE")"
+run_case "drift: manifest ${FIXTURE_OTHER_VERSION} vs compose ${FIXTURE_VERSION} fails" 1 "$root" 'version drift'
 
 # ---------------------------------------------------------------------------
 # Case 3 — MALFORMED. Fail-closed: an image line the pattern cannot parse is a
@@ -165,7 +166,7 @@ run_case 'drift: manifest 0.2.0 vs compose 0.1.0 fails' 1 "$root" 'version drift
 # DECISIONS.md entry 3 and carries no semver to compare against, so a check that
 # skipped here would wave through exactly the reference the decision forbids.
 # ---------------------------------------------------------------------------
-root="$(make_fixture malformed_image 'version: "0.1.0"' '    image: ghcr.io/richardwilliams/miner-fleet:latest')"
+root="$(make_fixture malformed_image "version: \"${FIXTURE_VERSION}\"" '    image: ghcr.io/richardwilliams/miner-fleet:latest')"
 run_case 'malformed: unpinned :latest image fails closed' 1 "$root" 'well-formed pinned'
 
 # Malformed, second shape — the manifest field absent entirely. Covers the other
@@ -177,35 +178,35 @@ run_case "malformed: absent manifest 'version:' fails closed" 1 "$root" "well-fo
 # Malformed, third shape — a digest-less bare tag. Reproducible-pinning is the
 # point of DECISIONS entry 3; a bare tag parses as a semver but is not a pin, so
 # the pattern must reject it rather than compare it successfully.
-root="$(make_fixture malformed_no_digest 'version: "0.1.0"' '    image: ghcr.io/richardwilliams/miner-fleet:0.1.0')"
+root="$(make_fixture malformed_no_digest "version: \"${FIXTURE_VERSION}\"" "    image: ghcr.io/richardwilliams/miner-fleet:${FIXTURE_VERSION}")"
 run_case 'malformed: tag without digest fails closed' 1 "$root" 'well-formed pinned'
 
 # Malformed, fourth shape — mismatched quote characters. Valid-looking but not
 # valid YAML. Accepting it would contradict the fail-closed contract, and the
 # earlier `['\"]?...['\"]?` form did exactly that by matching the opening and
 # closing quote independently.
-root="$(make_fixture malformed_mismatched_quotes "version: '0.1.0\"" "$GOOD_IMAGE")"
+root="$(make_fixture malformed_mismatched_quotes "version: '${FIXTURE_VERSION}\"" "$GOOD_IMAGE")"
 run_case 'malformed: mismatched quote characters fail closed' 1 "$root" "well-formed 'version:'"
 
 # ---------------------------------------------------------------------------
 # Falsifiability guard — a duplicated field is ambiguous, and picking one copy
 # would be a guess. Without this the check would silently read the first match.
 # ---------------------------------------------------------------------------
-root="$(make_fixture duplicate_version 'version: "0.1.0"' "$GOOD_IMAGE")"
-printf 'version: "0.9.9"\n' >> "${root}/${APP_ID}/umbrel-app.yml"
+root="$(make_fixture duplicate_version "version: \"${FIXTURE_VERSION}\"" "$GOOD_IMAGE")"
+printf 'version: "%s"\n' "${FIXTURE_OTHER_VERSION}" >> "${root}/${APP_ID}/umbrel-app.yml"
 run_case 'ambiguous: two version lines fail closed' 1 "$root" 'cannot determine which is authoritative'
 
 # `require_exactly_one` is shared by both sides, so testing it on the manifest
 # alone left the compose call site unexercised. It failed closed there correctly
 # — but by hand-reasoning, not by test. This makes it mechanical.
-root="$(make_fixture duplicate_compose_image 'version: "0.1.0"' "$GOOD_IMAGE")"
+root="$(make_fixture duplicate_compose_image "version: \"${FIXTURE_VERSION}\"" "$GOOD_IMAGE")"
 printf '%s\n' "$GOOD_IMAGE" >> "${root}/${APP_ID}/docker-compose.yml"
 run_case 'ambiguous: two image lines fail closed' 1 "$root" 'cannot determine which is authoritative'
 
 # ---------------------------------------------------------------------------
 # Missing-file guard — the first thing the script checks.
 # ---------------------------------------------------------------------------
-root="$(make_fixture missing_compose 'version: "0.1.0"' "$GOOD_IMAGE")"
+root="$(make_fixture missing_compose "version: \"${FIXTURE_VERSION}\"" "$GOOD_IMAGE")"
 rm -f "${root}/${APP_ID}/docker-compose.yml"
 run_case 'missing: absent compose file fails closed' 1 "$root" 'compose file not found'
 
