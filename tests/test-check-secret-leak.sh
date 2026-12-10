@@ -21,9 +21,7 @@
 #     credential discloses it again, into the terminal and the CI log. Asserted
 #     by running the gate and checking the credential is ABSENT from its output,
 #     which the harness's substring contract cannot express on its own.
-#   * A private-range subnet literal must NOT be refused. This app sweeps the
-#     operator's LAN and its release notes say so, so a check that blocked
-#     `192.168.1.0/24` would block correct releases (DECISIONS.md entry 15).
+#   * A private-range subnet literal must NOT be refused (DECISIONS.md entry 15).
 
 set -euo pipefail
 
@@ -58,7 +56,9 @@ source "$harness"
 # Fixture material.
 # ---------------------------------------------------------------------------
 
-readonly PINNED="0.3.0"
+# The pinned version comes from the harness, which declares it once
+# (DECISIONS.md entry 18).
+readonly PINNED="$FIXTURE_VERSION"
 
 # One row per category in scripts/lib/secret-patterns.sh, plus the label each is
 # expected to be reported under. Index-aligned, for the same reason the library's
@@ -85,10 +85,9 @@ readonly SECRET_NAMES=(
   'an sk- style API key'
 )
 
-# The shipped-shape release body. It deliberately carries the private-range
-# subnet, a loopback address and a CIDR mask, because that is what this app's
-# real operator guidance says and none of it may be refused.
-readonly CLEAN_BODY='Miner Fleet 0.3.0
+# A release body that deliberately carries a private-range subnet, a loopback
+# address and a CIDR mask, none of which may be refused (DECISIONS.md entry 15).
+readonly CLEAN_BODY="Miner Fleet ${PINNED}"'
 
 Firmware versions are now visible across the fleet.
 
@@ -132,7 +131,7 @@ make_fixture() {
   cp "$CONTEXT_LIB" "${root}/scripts/lib/repo-context.sh"
   cp "$PATTERNS_LIB" "${root}/scripts/lib/secret-patterns.sh"
 
-  cat > "${root}/${APP_ID}/umbrel-app.yml" <<EOF
+  cat > "${root}/${MANIFEST_REL_PATH}" <<EOF
 manifestVersion: 1
 id: ${APP_ID}
 name: Miner Fleet
@@ -143,7 +142,7 @@ releaseNotes: >-
 developer: Pipfox
 EOF
 
-  printf '%s\n' "$CLEAN_COMPOSE" > "${root}/${APP_ID}/docker-compose.yml"
+  printf '%s\n' "$CLEAN_COMPOSE" > "${root}/${COMPOSE_REL_PATH}"
   printf '%s\n' "$CLEAN_BODY" \
     > "${root}/$(vendor_rel_path "$PINNED" "$VENDOR_NOTES_NAME")"
   printf '%s\n' "$CLEAN_CONTRACT" \
@@ -175,11 +174,10 @@ printf 'refusal named the category and not the credential\n'
 NOECHO
 
 # ---------------------------------------------------------------------------
-# THE SHIPPED SHAPE PASSES — including the operator guidance that names a
-# private-range subnet, a docker-bridge range and a loopback address. This case
-# is the mechanical record of DECISIONS.md entry 15's refusal to gate on IP
-# literals: a check that blocked them would block every release that explains
-# subnet configuration, which is most of them.
+# THE OPERATOR GUIDANCE PASSES — the private-range subnet, the docker-bridge
+# range and the loopback address it names. This case is the mechanical record of
+# DECISIONS.md entry 15's refusal to gate on IP literals: a check that blocked
+# them would block every release that explains subnet configuration.
 # ---------------------------------------------------------------------------
 root="$(make_fixture clean)"
 run_case 'clean: a release body carrying private-range and loopback addresses passes' \
@@ -225,13 +223,13 @@ assert_case 'file: the contract refusal never echoes the matched text' \
 # other — this gate is what closes that route.
 root="$(make_fixture manifest_secret)"
 printf 'releaseNotes: >-\n  token %s\n' "${SECRET_VALUES[1]}" \
-  >> "${root}/${APP_ID}/umbrel-app.yml"
+  >> "${root}/${MANIFEST_REL_PATH}"
 run_case 'file: a credential in the app manifest fails' 1 "$root" 'a GitHub token'
 
 # The compose file, which is rewritten by the same bump and ships to the box.
 root="$(make_fixture compose_secret)"
 printf '    environment:\n      KEY: %s\n' "${SECRET_VALUES[4]}" \
-  >> "${root}/${APP_ID}/docker-compose.yml"
+  >> "${root}/${COMPOSE_REL_PATH}"
 run_case 'file: a credential in the compose file fails' 1 "$root" 'an sk- style API key'
 
 # A file nobody expected, at the vendored root rather than inside a version
@@ -249,7 +247,7 @@ run_case 'file: a credential in a stray file under the vendored root fails' \
 # past a hidden file and reported the same count as a clean tree — not scanned,
 # not counted, not acknowledged. The two-artefact backstop below does not cover
 # it: a dotfile sitting beside the two files the driver always writes leaves
-# that backstop satisfied. These three cases pin each half of the gap — the
+# that backstop satisfied. These cases pin the gap — the
 # hidden file, the hidden directory, and the count that has to move.
 # ---------------------------------------------------------------------------
 root="$(make_fixture dotfile_secret)"
@@ -278,11 +276,11 @@ run_case 'dotfile: a clean hidden file is counted, not silently passed over' \
 # because it would look like coverage.
 # ---------------------------------------------------------------------------
 root="$(make_fixture missing_manifest)"
-rm -f "${root}/${APP_ID}/umbrel-app.yml"
+rm -f "${root}/${MANIFEST_REL_PATH}"
 run_case 'fail-closed: a missing manifest fails' 1 "$root" 'app manifest not found'
 
 root="$(make_fixture missing_compose)"
-rm -f "${root}/${APP_ID}/docker-compose.yml"
+rm -f "${root}/${COMPOSE_REL_PATH}"
 run_case 'fail-closed: a missing compose file fails' 1 "$root" 'compose file not found'
 
 root="$(make_fixture missing_vendor_root)"
@@ -335,7 +333,7 @@ run_case 'fail-closed: a vendored entry that is not a regular file fails' \
 # a gate that cried wolf on ordinary release notes would be turned off.
 # ---------------------------------------------------------------------------
 root="$(make_fixture near_miss_prose)"
-printf '%s\n' 'Miner Fleet 0.3.0
+printf '%s\n' "Miner Fleet ${PINNED}"'
 
 The task-oriented dashboard now shows firmware. See the getting-started guide at
 https://example.invalid/docs/getting-started-with-miner-fleet-and-your-boards.

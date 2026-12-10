@@ -1,0 +1,5 @@
+Miner Fleet 0.4.0
+Security update: Next.js 16.4.6 with a clean dependency audit.
+Stricter TypeScript lint checks across the codebase.
+No change to how the app looks or behaves.
+

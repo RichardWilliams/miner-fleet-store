@@ -20,6 +20,12 @@
         "key": "MINER_FLEET_CONCURRENCY"
       },
       {
+        "key": "MINER_FLEET_FAN_ABSENT_GRACE_SAMPLES"
+      },
+      {
+        "key": "MINER_FLEET_FLASH_HEALTH_DEADLINE_MS"
+      },
+      {
         "key": "MINER_FLEET_MAX_RESPONSE_BYTES"
       },
       {

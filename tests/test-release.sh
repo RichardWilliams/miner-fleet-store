@@ -3,7 +3,7 @@
 # Tests for scripts/release.sh.
 #
 # Every case builds its own miniature store repo under the harness scratch dir —
-# the driver, the three gates it runs, the libraries they source, an app
+# the driver, the gates it runs, the libraries they source, an app
 # manifest and compose file pinned at a previous version, and a git work tree
 # with a bare local remote (codespace docs/testing-standards.md § 4.1, hermetic
 # fixtures). The remote is there to be asserted EMPTY: the driver commits and
@@ -48,15 +48,6 @@ source "$CONTEXT_LIB"
 # shellcheck source=SCRIPTDIR/../scripts/lib/release-context.sh
 source "$RELEASE_LIB"
 
-readonly PREVIOUS_VERSION="0.2.0"
-readonly TARGET_VERSION="0.3.0"
-readonly PREVIOUS_DIGEST="sha256:83de64211b8e6b0293df25fa718d387f5a07e8c841da80b5792213461f3d50ab"
-readonly INDEX_DIGEST="sha256:27c16fba762479efa4773aa477ede79e96f67bb633c554baa1d820f0429419f8"
-# The per-platform digest that sits in the indented `Manifests:` list. Reading
-# it instead of the index digest is the mistake DECISIONS.md entry 4 names, and
-# it is what the fixture inspect output is built to tempt.
-readonly PLATFORM_DIGEST="sha256:1111111111111111111111111111111111111111111111111111111111111111"
-
 for required in "$SCRIPT_UNDER_TEST" "$COMMON_LIB" "$CONTEXT_LIB" "$RELEASE_LIB" \
   "$PARSER_LIB" "$PATTERNS_LIB"; do
   [[ -f "$required" ]] || {
@@ -79,6 +70,19 @@ harness="${script_dir}/lib/bash-test-harness.sh"
 # shellcheck source=SCRIPTDIR/lib/bash-test-harness.sh
 source "$harness"
 
+# The shared stand-in pins come from the harness, which declares them once
+# (DECISIONS.md entry 18). The fixture bumps forward, from the lower version to
+# the higher one.
+readonly PREVIOUS_VERSION="$FIXTURE_VERSION"
+readonly TARGET_VERSION="$FIXTURE_OTHER_VERSION"
+readonly PREVIOUS_DIGEST="$FIXTURE_DIGEST"
+readonly INDEX_DIGEST="$FIXTURE_OTHER_DIGEST"
+# The per-platform digest that sits in the indented `Manifests:` list, a value
+# only this suite needs. Reading it instead of the index digest is the mistake
+# DECISIONS.md entry 4 names, and it is what the fixture inspect output is
+# built to tempt.
+readonly PLATFORM_DIGEST="sha256:1111111111111111111111111111111111111111111111111111111111111111"
+
 # ---------------------------------------------------------------------------
 # Canned upstream answers.
 # ---------------------------------------------------------------------------
@@ -96,8 +100,8 @@ Manifests:
 INSPECT
 )"
 
-RELEASE_BODY="$(cat <<'BODY'
-Miner Fleet 0.3.0
+RELEASE_BODY="$(cat <<BODY
+Miner Fleet ${TARGET_VERSION}
 
 Firmware versions are now visible across the fleet. Each board shows the
 firmware it is running alongside the latest release published for its model.
@@ -109,8 +113,8 @@ Two fixes to how the app watches your fleet:
 BODY
 )"
 
-PREVIOUS_BODY="$(cat <<'BODY'
-Miner Fleet 0.2.0
+PREVIOUS_BODY="$(cat <<BODY
+Miner Fleet ${PREVIOUS_VERSION}
 
 The fleet is live.
 BODY
@@ -290,7 +294,7 @@ make_fixture() {
   local name="$1"
   local root="${scratch}/${name}"
   mkdir -p "${root}/scripts/lib" "${root}/${APP_ID}" \
-    "${root}/${VENDOR_REL_DIR}/v${PREVIOUS_VERSION}" "${root}/fake-bin" "${root}/.stub"
+    "${root}/$(vendor_rel_path "$PREVIOUS_VERSION")" "${root}/fake-bin" "${root}/.stub"
 
   cp "$SCRIPT_UNDER_TEST" "${root}/scripts/release.sh"
   chmod +x "${root}/scripts/release.sh"
@@ -305,7 +309,7 @@ make_fixture() {
   cp "$PARSER_LIB" "${root}/scripts/lib/manifest_data.py"
   cp "$PATTERNS_LIB" "${root}/scripts/lib/secret-patterns.sh"
 
-  cat > "${root}/${APP_ID}/umbrel-app.yml" <<EOF
+  cat > "${root}/${MANIFEST_REL_PATH}" <<EOF
 manifestVersion: 1
 id: ${APP_ID}
 name: Miner Fleet
@@ -316,14 +320,14 @@ releaseNotes: >-
 # A load-bearing comment the surgery must not delete.
 developer: Pipfox
 EOF
-  printf '%s\n' "$PREVIOUS_BODY" > "${root}/${VENDOR_REL_DIR}/v${PREVIOUS_VERSION}/release-notes.txt"
-  printf '%s\n' "$CONTRACT_JSON" > "${root}/${VENDOR_REL_DIR}/v${PREVIOUS_VERSION}/contract.json"
+  printf '%s\n' "$PREVIOUS_BODY" > "${root}/$(vendor_rel_path "$PREVIOUS_VERSION" "$VENDOR_NOTES_NAME")"
+  printf '%s\n' "$CONTRACT_JSON" > "${root}/$(vendor_rel_path "$PREVIOUS_VERSION" "$VENDOR_CONTRACT_NAME")"
   python3 "${root}/scripts/lib/manifest_data.py" set-block \
-    "${root}/${APP_ID}/umbrel-app.yml" releaseNotes \
-    "${root}/${VENDOR_REL_DIR}/v${PREVIOUS_VERSION}/release-notes.txt" \
+    "${root}/${MANIFEST_REL_PATH}" releaseNotes \
+    "${root}/$(vendor_rel_path "$PREVIOUS_VERSION" "$VENDOR_NOTES_NAME")" \
     "$NOTES_BLOCK_INDENT"
 
-  printf '%s\n' "$COMPOSE_BODY" > "${root}/${APP_ID}/docker-compose.yml"
+  printf '%s\n' "$COMPOSE_BODY" > "${root}/${COMPOSE_REL_PATH}"
 
   printf '%s\n' "$INSPECT_OUTPUT" > "${root}/.stub/inspect.out"
   printf '%s\n' "$RELEASE_BODY" > "${root}/.stub/release-body.txt"
@@ -492,19 +496,19 @@ run_release 'release: a clean run succeeds' 0 'done' "$root" "$TARGET_VERSION"
 
 assert_case 'digest: the pinned digest is the TOP-LEVEL Digest, not the indented per-platform one' \
   0 "${TARGET_VERSION}@${INDEX_DIGEST}" \
-  grep -F 'image:' "${root}/${APP_ID}/docker-compose.yml"
+  grep -F 'image:' "${root}/${COMPOSE_REL_PATH}"
 
 assert_case 'digest: the per-platform digest from the Manifests list is never pinned' \
-  1 '' grep -F "$PLATFORM_DIGEST" "${root}/${APP_ID}/docker-compose.yml"
+  1 '' grep -F "$PLATFORM_DIGEST" "${root}/${COMPOSE_REL_PATH}"
 
 assert_case 'bump: the manifest version is rewritten' 0 "$TARGET_VERSION" \
-  python3 "$PARSER_LIB" get "${root}/${APP_ID}/umbrel-app.yml" version
+  python3 "$PARSER_LIB" get "${root}/${MANIFEST_REL_PATH}" version
 
 assert_case 'bump: the listing carries the upstream Release body' 0 'Firmware versions are now visible' \
-  python3 "$PARSER_LIB" get "${root}/${APP_ID}/umbrel-app.yml" releaseNotes
+  python3 "$PARSER_LIB" get "${root}/${MANIFEST_REL_PATH}" releaseNotes
 
 assert_case 'bump: the manifest surgery preserved the surrounding comment' 0 'load-bearing comment' \
-  grep -F '# A load-bearing comment' "${root}/${APP_ID}/umbrel-app.yml"
+  grep -F '# A load-bearing comment' "${root}/${MANIFEST_REL_PATH}"
 
 assert_case 'bump: version drift passes against the written tree' 0 'OK' \
   bash "${root}/scripts/check-version-drift.sh"
@@ -519,17 +523,17 @@ assert_case 'bump: the credential gate passes against the written tree' 0 'OK' \
   bash "${root}/scripts/check-secret-leak.sh"
 
 assert_case 'vendor: the new version directory is written' 0 '' \
-  test -f "${root}/${VENDOR_REL_DIR}/v${TARGET_VERSION}/contract.json"
+  test -f "${root}/$(vendor_rel_path "$TARGET_VERSION" "$VENDOR_CONTRACT_NAME")"
 
 assert_case 'vendor: the previous version directory is removed' 1 '' \
-  test -d "${root}/${VENDOR_REL_DIR}/v${PREVIOUS_VERSION}"
+  test -d "${root}/$(vendor_rel_path "$PREVIOUS_VERSION")"
 
 # ---------------------------------------------------------------------------
 # THE DRIVER STOPS SHORT OF THE PUSH (DECISIONS.md entry 16). The push-time
 # gates fire when the driver is INVOKED and evaluate HEAD as it stands then —
 # the commit BEFORE the bump. A push from inside the driver would therefore
 # carry a SHA nothing had validated, so the driver commits and hands the push
-# back. These four cases assert that against real artefacts: the bare remote
+# back. These cases assert that against real artefacts: the bare remote
 # beside the fixture, the fixture's own git history, and the stub's log of
 # every `gh pr create` it was asked for.
 # ---------------------------------------------------------------------------
@@ -739,9 +743,8 @@ assert_case 'credential: the contract refusal never echoes the matched key' \
   0 'driver named the category and not the credential' \
   bash "$NO_ECHO_CHECK" "$root" "$TARGET_VERSION" "$EXAMPLE_AWS_KEY"
 
-# The refusal is a SHAPE check, not an address check. This app sweeps the
-# operator's LAN and its release notes say so, so a body naming a private-range
-# subnet must still cut a release (DECISIONS.md entry 15).
+# The refusal is a SHAPE check, not an address check: a body naming a
+# private-range subnet must still cut a release (DECISIONS.md entry 15).
 root="$(make_fixture private_range_body_allowed)"
 printf 'Miner Fleet %s\n\nSet MINER_FLEET_SUBNETS=192.168.1.0/24 in config.env on the box.\nThe health probe answers on 127.0.0.1 inside the container.\n' \
   "$TARGET_VERSION" > "${root}/.stub/release-body.txt"
@@ -776,8 +779,8 @@ run_release 'digest: inspect output with no top-level Digest line fails closed' 
 # It also pins the boundary the other way. The upstream git tag is spelled
 # `v${version}` too but is miner-fleet's, not this repo's, so the driver does NOT
 # route its `gh` reads through the vendored-name derivation — and the fail-closed
-# `gh` stub refuses any tag other than v0.3.0, so a driver that did would fail
-# this case rather than pass it quietly.
+# `gh` stub refuses any tag other than `v${TARGET_VERSION}`, so a driver that did
+# would fail this case rather than pass it quietly.
 # ---------------------------------------------------------------------------
 root="$(make_fixture redeclared_dir_name)"
 redeclare_vendor_dir_name "${root}/scripts/lib/repo-context.sh" 'rel-'
@@ -857,7 +860,7 @@ assert_case 'hand-off: the printed gh pr create carries the right --repo, --head
 # EVERY DECLARED GATE ALSO RUNS AT PUSH TIME. `.local-ci.yml` is the one site
 # naming these gates that can neither read RELEASE_GATES nor be built from it —
 # it is YAML, it can source nothing, and it carries a named step, a timeout and a
-# rationale per gate as well as six test suites. So the agreement is asserted
+# rationale per gate as well as its test suites. So the agreement is asserted
 # instead of assumed: a gate added to the array and forgotten there would run at
 # bump time and never at push time, which is the silent half of exactly the drift
 # the single declaration exists to end.
