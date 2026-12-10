@@ -138,3 +138,13 @@ steps:
   - name: test-release
     run: bash tests/test-release.sh
     timeout: 300
+
+  # The release commit itself, made through the real pre-commit hook over a copy
+  # of the tracked tree. The driver's own tests commit in fixtures that carry no
+  # hook, and the hook's dangling-reference step reads every tracked file, so a
+  # file anywhere in the repo that spells the outgoing vendored path refuses the
+  # bump at its commit step (issue #26). This catches that before a release
+  # does.
+  - name: test-release-commit
+    run: bash tests/test-release-commit.sh
+    timeout: 120
