@@ -10,7 +10,9 @@
 # and builds its own check-specific fixtures.
 #
 # SOURCE this file, never execute it — the scratch dir and the traps have to
-# belong to the suite's own process.
+# belong to the suite's own process. A suite sources it before its first git
+# call, because it also clears the git environment the suite inherited (see
+# "The inherited git environment" below).
 
 # ONE cleanup handler for the suite process (codespace docs/coding-standards.md
 # § 9.3 — a second `trap ... EXIT` at this scope would silently replace it).
@@ -25,6 +27,36 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 scratch="$(mktemp -d)"
+
+# The inherited git environment. GIT_DIR and its siblings override the
+# repository git would otherwise find from `-C <dir>` or the cwd, and git
+# exports them to every hook (githooks(5)). A suite that inherited them would
+# send its fixture git calls, and every script it runs, to that outer
+# repository. So the suite process unsets every name `git rev-parse
+# --local-env-vars` prints, read from the git that will run, plus GIT_NAMESPACE,
+# which is not on that list but changes which refs a fetch or push through git's
+# transport sees (gitnamespaces(7)). It also pins git to no global or system
+# config, so an operator's own settings (commit signing, a global hooks path, a
+# default branch name) cannot reach a fixture. Every child of the suite inherits
+# both the unset names and the two pins.
+#
+# With no git on PATH, no git process can act on any repository and the list
+# cannot be read, so the unsetting is skipped: suites that run no git do not
+# need git installed.
+if command -v git >/dev/null 2>&1; then
+  git_repo_vars="$(git -C "$scratch" rev-parse --local-env-vars)" || {
+    printf 'FATAL: git rev-parse --local-env-vars failed; the inherited git environment cannot be cleared\n' >&2
+    exit 1
+  }
+  while IFS= read -r git_repo_var; do
+    if [[ -n "$git_repo_var" ]]; then
+      unset "$git_repo_var"
+    fi
+  done <<< "$git_repo_vars"
+  unset git_repo_vars git_repo_var GIT_NAMESPACE
+fi
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM=1
 
 # The stand-in release pins the suites share: two versions and two image
 # digests, declared here once (DECISIONS.md entry 18). None is a real store

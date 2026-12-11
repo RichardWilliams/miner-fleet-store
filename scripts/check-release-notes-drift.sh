@@ -67,6 +67,9 @@ source "${script_dir}/lib/check-common.sh"
 # The repo's GitHub coordinates and shared paths are declared once — see
 # scripts/lib/repo-context.sh and INVARIANTS.md § Encapsulation.
 source "${script_dir}/lib/repo-context.sh"
+# The form the release driver is invoked in, which the re-run instruction below
+# is built from, is declared once — see scripts/lib/release-context.sh.
+source "${script_dir}/lib/release-context.sh"
 
 readonly HELPER="${script_dir}/lib/manifest_data.py"
 manifest="${repo_root}/${MANIFEST_REL_PATH}"
@@ -86,6 +89,11 @@ version="$(python3 "$HELPER" get "$manifest" version 2>&1)" || fail "$version"
 [[ "$version" =~ ^${SEMVER_ERE}$ ]] \
   || fail "manifest version '${version}' is not a semver, so no vendored directory name can be derived from it"
 
+# The driver invocation both drift failures below tell the operator to re-run,
+# for the pinned version. Once <abs-path> is filled in with the checkout's
+# absolute path, it is a command the driver accepts.
+readonly RERUN_COMMAND="${RELEASE_DRIVER_INVOCATION} ${version}"
+
 # Exactly one vendored directory, named for the pinned version. A glob rather
 # than `find -printf`, which is a GNU extension.
 shopt -s nullglob
@@ -102,7 +110,7 @@ if (( ${#vendored_dirs[@]} > 1 )); then
   fail "${#vendored_dirs[@]} directories under ${VENDOR_REL_DIR}/ (${vendored_dirs[*]}) — expected exactly one; a stale copy beside a current one could satisfy this gate against the wrong release"
 fi
 if [[ "${vendored_dirs[0]}" != "$(vendor_dir_name "$version")" ]]; then
-  fail "vendored directory is ${VENDOR_REL_DIR}/${vendored_dirs[0]}/ but the manifest pins ${version} — re-run scripts/release.sh ${version} so the vendored artefacts match the pin"
+  fail "vendored directory is ${VENDOR_REL_DIR}/${vendored_dirs[0]}/ but the manifest pins ${version} — re-run ${RERUN_COMMAND} so the vendored artefacts match the pin"
 fi
 
 notes="${repo_root}/$(vendor_rel_path "$version" "$VENDOR_NOTES_NAME")"
@@ -123,7 +131,7 @@ ${declared}
 but the upstream Release body vendored at $(vendor_rel_path "$version" "$VENDOR_NOTES_NAME") round-trips to:
 ${expected}
 
-The listing is a copy of the Release, never a second original — re-run scripts/release.sh ${version} rather than editing the manifest by hand."
+The listing is a copy of the Release, never a second original — re-run ${RERUN_COMMAND} rather than editing the manifest by hand."
 fi
 
 printf 'check-release-notes-drift: OK: listing releaseNotes matches the vendored %s Release body for v%s\n' \

@@ -9,13 +9,14 @@ standards documents vendored into this repo's snapshot are:
 
 `docs/testing-standards.md` is not part of the snapshot this repo vendors — the
 snapshot's doc set is uniform across every managed repo in this estate, and no
-repo vendors it, including repos that do have test suites. This repo now has one
-(`tests/test-check-version-drift.sh`), and it is written to that document's rules
-regardless: § 4.1 hermetic fixtures, cited in the file's own header. (§ 3.1
-fail-closed stubs does not apply — it governs `FAKE_BIN` stubs of external CLIs,
-and this suite stubs no CLI.) Read the canonical copy in the codespace repo when
-editing it; it is named here so its absence from the list above reads as a
-property of the snapshot rather than as an oversight.
+repo vendors it, including repos that do have test suites. This repo has test
+suites (`tests/test-*.sh`), and they are written to that document's rules
+regardless. Each suite's header states how it meets § 4 (hermetic fixtures).
+§ 3.1 (fail-closed stubs) governs any suite that stubs an external CLI through a
+`FAKE_BIN` directory, and such a suite cites it in its own header. Read the
+canonical copy in the codespace repo when editing a suite; it is named here so
+its absence from the list above reads as a property of the snapshot rather than
+as an oversight.
 
 Below are the repo-specific extensions only. Every rule here carries a receipt; a
 rule with no receipt does not belong in this file.
@@ -27,8 +28,9 @@ rule with no receipt does not belong in this file.
 None yet.
 
 This is an honest empty section, not a placeholder. The repo now holds the store
-manifest, the app manifest, the compose file, the icon, the operator runbook, and
-a version-drift check with its tests — but shipping content is not the same as
+manifest, the app manifest, the compose file, the icon, the operator runbook, the
+push-time gates `.local-ci.yml` runs and the release driver, each with its own
+test suite — but shipping content is not the same as
 having a repo-specific STYLE rule to write down. The canonical standards already
 govern everything here: the shell scripts by `coding-standards.md` § 9, the test
 fixtures by `testing-standards.md` § 4, the YAML by nothing beyond

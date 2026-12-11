@@ -52,7 +52,14 @@
 # whether a PR is already open for the branch, printing the push alone and
 # naming that PR when there is one.
 #
-# usage: scripts/release.sh X.Y.Z
+# usage: bash scripts/release.sh --repo <abs-path> X.Y.Z
+#
+# --repo is REQUIRED, and it is asserted, never trusted. The repo root stays
+# derived from this script's own BASH_SOURCE, and --repo must resolve to that
+# same directory or the run is refused before anything is fetched or written.
+# The flag gives the codespace PreToolUse gates an extractable target for this
+# command (codespace INVARIANTS.md § Gate-context from arguments; cs#1611,
+# cs#1618). DECISIONS.md entry 16 records the contract and its precedent.
 #
 # Environment: RELEASE_REMOTE overrides the git remote named in the push command
 # this script hands back; with it unset the first configured remote is used.
@@ -71,15 +78,21 @@ source "${script_dir}/lib/check-common.sh"
 # patterns derived from them are declared once — see scripts/lib/repo-context.sh
 # and INVARIANTS.md § Encapsulation.
 source "${script_dir}/lib/repo-context.sh"
-# The gates a release is verified by (RELEASE_GATES) and the one rendering of
-# that list this script's hand-off prints (render_gate_list) are the release
-# procedure's own knowledge rather than a coordinate, so they are declared in
-# the domain-scoped sibling that same invariant provides for — see
-# scripts/lib/release-context.sh.
+# The gates a release is verified by (RELEASE_GATES), the one rendering of that
+# list this script's hand-off prints (render_gate_list) and the form this script
+# is invoked in (RELEASE_DRIVER_INVOCATION) are the release procedure's own
+# knowledge rather than a coordinate, so they are declared in the domain-scoped
+# sibling that same invariant provides for — see scripts/lib/release-context.sh.
 source "${script_dir}/lib/release-context.sh"
 # The credential shapes this repo refuses to publish, and the scan itself, are
 # shared with scripts/check-secret-leak.sh — see scripts/lib/secret-patterns.sh.
 source "${script_dir}/lib/secret-patterns.sh"
+
+# This script's usage line, built from the invocation form the release-context
+# library declares. Every argument refusal below quotes it, the digest
+# refusal's example is built from the same form, and tests/test-release.sh
+# asserts the header's usage line and these refusals against a literal of it.
+readonly USAGE_LINE="usage: ${RELEASE_DRIVER_INVOCATION} X.Y.Z"
 
 readonly HELPER="${script_dir}/lib/manifest_data.py"
 
@@ -121,14 +134,42 @@ for gate in "${RELEASE_GATES[@]}"; do
   [[ -f "${script_dir}/${gate}.sh" ]] || fail "gate script not found at ${script_dir}/${gate}.sh"
 done
 
-# --- the argument is a version, and only ever a version ----------------------
+# --- the arguments: an asserted --repo, and a version that is only a version -
 
-(( $# == 1 )) || fail "usage: scripts/release.sh X.Y.Z — one argument, the semver to pin"
-version="$1"
+repo_arg=""
+version=""
+while (( $# > 0 )); do
+  case "$1" in
+    --repo)
+      [[ -z "$repo_arg" ]] || fail "--repo given more than once. ${USAGE_LINE}"
+      [[ $# -ge 2 && -n "$2" ]] || fail "--repo requires a value. ${USAGE_LINE}"
+      repo_arg="$2"
+      shift 2
+      ;;
+    -*)
+      fail "unrecognised option '$1': the driver takes only --repo <abs-path> and one version. ${USAGE_LINE}"
+      ;;
+    *)
+      [[ -z "$version" ]] || fail "unexpected argument '$1': the driver takes exactly one version. ${USAGE_LINE}"
+      version="$1"
+      shift
+      ;;
+  esac
+done
+
+[[ -n "$repo_arg" ]] || fail "--repo is required. ${USAGE_LINE}"
+[[ "$repo_arg" == /* ]] || fail "--repo must be an absolute path: ${repo_arg}. ${USAGE_LINE}"
+[[ -d "$repo_arg" ]] || fail "--repo path does not exist or is not a directory: ${repo_arg}. ${USAGE_LINE}"
+resolved_repo_arg="$(cd -P "$repo_arg" && pwd)" \
+  || fail "--repo path cannot be entered: ${repo_arg}. ${USAGE_LINE}"
+[[ "$resolved_repo_arg" == "$repo_root" ]] \
+  || fail "--repo (${repo_arg}) resolves to ${resolved_repo_arg}, which does not match the repo this script runs from (${repo_root}). The flag is asserted against the script's own BASH_SOURCE-derived location and never trusted on its own. ${USAGE_LINE}"
+
+[[ -n "$version" ]] || fail "no version given. ${USAGE_LINE}"
 if [[ "$version" == *"@"* || "$version" == *"sha256:"* ]]; then
-  fail "'${version}' carries an image digest. This script never accepts a digest as an argument and never reads one from a file the upstream repo produced — it resolves the multi-arch index digest from the registry itself (DECISIONS.md entry 4). Pass the semver alone, for example: scripts/release.sh 0.3.0"
+  fail "'${version}' carries an image digest. This script never accepts a digest as an argument and never reads one from a file the upstream repo produced — it resolves the multi-arch index digest from the registry itself (DECISIONS.md entry 4). Pass the semver alone, in the form: ${RELEASE_DRIVER_INVOCATION} X.Y.Z"
 fi
-[[ "$version" =~ ^${SEMVER_ERE}$ ]] || fail "'${version}' is not a semver of the form X.Y.Z"
+[[ "$version" =~ ^${SEMVER_ERE}$ ]] || fail "'${version}' is not a semver of the form X.Y.Z. ${USAGE_LINE}"
 
 # --- the tree this run is about to write must start clean --------------------
 #

@@ -23,9 +23,10 @@ repo_root="$(cd -P "${script_dir}/.." && pwd)"
 readonly SCRIPT_UNDER_TEST="${repo_root}/scripts/check-release-notes-drift.sh"
 readonly COMMON_LIB="${repo_root}/scripts/lib/check-common.sh"
 readonly CONTEXT_LIB="${repo_root}/scripts/lib/repo-context.sh"
+readonly RELEASE_LIB="${repo_root}/scripts/lib/release-context.sh"
 readonly PARSER_LIB="${repo_root}/scripts/lib/manifest_data.py"
 
-for required in "$SCRIPT_UNDER_TEST" "$COMMON_LIB" "$CONTEXT_LIB" "$PARSER_LIB"; do
+for required in "$SCRIPT_UNDER_TEST" "$COMMON_LIB" "$CONTEXT_LIB" "$RELEASE_LIB" "$PARSER_LIB"; do
   [[ -f "$required" ]] || {
     printf 'FATAL: file under test not found at %s\n' "$required" >&2
     exit 1
@@ -107,6 +108,7 @@ make_fixture() {
   chmod +x "${root}/scripts/check-release-notes-drift.sh"
   cp "$COMMON_LIB" "${root}/scripts/lib/check-common.sh"
   cp "$CONTEXT_LIB" "${root}/scripts/lib/repo-context.sh"
+  cp "$RELEASE_LIB" "${root}/scripts/lib/release-context.sh"
   cp "$PARSER_LIB" "${root}/scripts/lib/manifest_data.py"
   printf '%s' "$root"
 }
@@ -256,6 +258,10 @@ write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/drift-manifest-b
 write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" 'Something else entirely.'
 run_case 'drift: a listing that differs from the Release body fails' 1 "$root" 'The fleet is live.'
 run_case 'drift: the failure names the upstream value too' 1 "$root" 'Something else entirely.'
+# The re-run instruction is the command an operator or agent copies from this
+# failure, so it must be one the driver accepts: the driver requires --repo.
+run_case 'drift: the re-run instruction carries the required --repo' 1 "$root" \
+  "re-run bash scripts/release.sh --repo <abs-path> ${FIXTURE_VERSION}"
 
 # A body that differs only in a paragraph BREAK is still drift. Folding
 # collapses whitespace, so a gate that normalised too eagerly would pass this.
@@ -354,6 +360,8 @@ root="$(make_fixture stale_vendored_directory)"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/base-body.txt"
 write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_OTHER_VERSION")" "$BASE_BODY"
 run_case 'fail-closed: a vendored directory naming another version fails' 1 "$root" "but the manifest pins ${FIXTURE_VERSION}"
+run_case 'fail-closed: the stale-directory re-run instruction carries --repo' 1 "$root" \
+  "re-run bash scripts/release.sh --repo <abs-path> ${FIXTURE_VERSION}"
 
 # The vendored root directory is gone entirely.
 root="$(make_fixture no_vendor_root)"

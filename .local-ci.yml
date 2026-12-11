@@ -148,3 +148,11 @@ steps:
   - name: test-release-commit
     run: bash tests/test-release-commit.sh
     timeout: 120
+
+  # The shared harness every suite sources. It unsets the repository-selection
+  # variables a suite inherits and pins git to no global or system config, so a
+  # suite run from inside a git hook cannot write its fixture commits into the
+  # outer repository (issue #29). These cases drive that behaviour directly.
+  - name: test-bash-test-harness
+    run: bash tests/test-bash-test-harness.sh
+    timeout: 60

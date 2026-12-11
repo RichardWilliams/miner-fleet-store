@@ -75,13 +75,22 @@ and its tagged tree carries `deploy/contract.json`, the store-side procedure
 starts with one command, run from a clean checkout of this repo:
 
 ```bash
-bash scripts/release.sh X.Y.Z
+bash scripts/release.sh --repo <abs-path> X.Y.Z
 ```
 
+`<abs-path>` is the absolute path to that checkout, and `--repo` is required.
+The script works out its own repo from where the script itself lives, and only
+checks that `--repo` resolves to that same directory: it refuses the run if
+not, before anything is fetched or written, so the flag can never point the
+script at another checkout. The flag exists because the codespace gates that
+decide whether a Claude session may run this command read the target repo from
+the command's own `--repo` argument and refuse a command that names none
+(DECISIONS.md entry 16).
+
 It needs `docker`, `gh`, `git` and `python3` on your PATH and a `gh` that is
-already authenticated. The argument is the version and only ever the version:
-the script refuses a digest argument outright, because it resolves the digest
-itself.
+already authenticated. The version argument is the version and only ever the
+version: the script refuses a digest argument outright, because it resolves the
+digest itself.
 
 In order, it:
 
@@ -258,7 +267,7 @@ other than `linux/amd64`, or the amd64 entry is missing. This is a miner-fleet
 release defect — fix it there and cut a new patch release. Do not work around it
 here.
 
-**Roll back.** Run `bash scripts/release.sh <previous-version>`, then push the
+**Roll back.** Run `bash scripts/release.sh --repo <abs-path> <previous-version>`, then push the
 branch it prepares and merge the PR you open from it, exactly as § 3 describes.
 Umbrel treats it as an update like any other. The script re-resolves that
 version's digest from the registry and re-vendors that version's Release
