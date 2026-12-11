@@ -529,6 +529,18 @@ refused_untouched 'repo flag: a --repo resolving to another repo' 'does not matc
 assert_case 'repo flag: the other repo named by --repo gets no release branch' 1 '' \
   git -C "$other" show-ref --verify --quiet "refs/heads/release-${TARGET_VERSION}"
 
+# One flag, one value. A second --repo is refused whatever it names, so the
+# driver never has to agree with a gate about WHICH of two values is the target.
+refused_untouched 'repo flag: a second --repo naming the same root' '--repo given more than once' \
+  "$root" --repo "$root" --repo "$root" "$TARGET_VERSION"
+refused_untouched 'repo flag: a second --repo after one naming another repo' '--repo given more than once' \
+  "$root" --repo "$other" --repo "$root" "$TARGET_VERSION"
+
+# A flag-shaped token is named as an unrecognised option rather than taken as the
+# version, so the `=` form is refused for what it is.
+refused_untouched 'repo flag: the --repo=<path> form' "unrecognised option '--repo=${root}'" \
+  "$root" "--repo=${root}" "$TARGET_VERSION"
+
 # The flag is compared after `cd -P`, so a symlink to the driver's own root and
 # a trailing slash are the same directory and are accepted.
 ln -s "$root" "${scratch}/repo-flag-symlinked-root"

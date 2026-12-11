@@ -141,9 +141,13 @@ version=""
 while (( $# > 0 )); do
   case "$1" in
     --repo)
+      [[ -z "$repo_arg" ]] || fail "--repo given more than once. ${USAGE_LINE}"
       [[ $# -ge 2 && -n "$2" ]] || fail "--repo requires a value. ${USAGE_LINE}"
       repo_arg="$2"
       shift 2
+      ;;
+    -*)
+      fail "unrecognised option '$1': the driver takes only --repo <abs-path> and one version. ${USAGE_LINE}"
       ;;
     *)
       [[ -z "$version" ]] || fail "unexpected argument '$1': the driver takes exactly one version. ${USAGE_LINE}"
