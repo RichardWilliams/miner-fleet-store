@@ -35,6 +35,19 @@ command -v git >/dev/null 2>&1 || {
 script_dir="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -P "${script_dir}/.." && pwd)"
 
+# The scratch dir, its single cleanup trap, the counters, assert_case and the
+# summary line are shared with the sibling suites. The harness is sourced before
+# the first git call below, because it also clears any git environment this
+# suite inherited, so that call and every fixture call after it read this
+# checkout and the scratch fixture rather than an inherited repository.
+harness="${script_dir}/lib/bash-test-harness.sh"
+[[ -f "$harness" ]] || {
+  printf 'FATAL: shared test harness not found at %s\n' "$harness" >&2
+  exit 1
+}
+# shellcheck source=SCRIPTDIR/lib/bash-test-harness.sh
+source "$harness"
+
 git -C "$repo_root" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
   printf 'FATAL: %s is not a git work tree; the tracked files cannot be listed\n' "$repo_root" >&2
   exit 1
@@ -51,16 +64,6 @@ readonly CONTEXT_LIB_REL="scripts/lib/repo-context.sh"
   printf 'FATAL: repo-context lib not found at %s\n' "${repo_root}/${CONTEXT_LIB_REL}" >&2
   exit 1
 }
-
-# The scratch dir, its single cleanup trap, the counters, assert_case and the
-# summary line are shared with the sibling suites.
-harness="${script_dir}/lib/bash-test-harness.sh"
-[[ -f "$harness" ]] || {
-  printf 'FATAL: shared test harness not found at %s\n' "$harness" >&2
-  exit 1
-}
-# shellcheck source=SCRIPTDIR/lib/bash-test-harness.sh
-source "$harness"
 
 # A local identity for the fixture's commits. Nothing real.
 readonly FIXTURE_GIT_NAME="Release Commit Tests"
@@ -143,12 +146,6 @@ next_minor_version() {
 store="${scratch}/store"
 mkdir -p "$store"
 copy_tracked_tree "$repo_root" "$store"
-
-# Every fixture git call below runs with no global or system git config, so an
-# operator's own settings (commit signing, a global hooks path, a default
-# branch name) cannot change what the hook is asked to accept.
-export GIT_CONFIG_GLOBAL=/dev/null
-export GIT_CONFIG_NOSYSTEM=1
 
 # The seed commit: the tree as tracked, on `main`. The hook is enabled only
 # after it, so the seed is not itself a commit to `main` through the hook.

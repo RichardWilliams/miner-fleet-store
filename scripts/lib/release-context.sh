@@ -41,7 +41,7 @@
 # derived from it, so each is held true by its own mechanism rather than by care:
 #
 #   - `.local-ci.yml` runs each gate as its own named step with its own timeout
-#     and its own rationale, and runs six test suites besides. It is the
+#     and its own rationale, and runs the repo's test suites besides. It is the
 #     operator-authored CI step set (INVARIANTS.md § Local CI Equivalence) rather
 #     than a copy of this list, and YAML can source nothing. tests/test-release.sh
 #     asserts that every entry here has a step there, so a gate added to this

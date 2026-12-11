@@ -3,10 +3,10 @@
 # Suite for tests/lib/bash-test-harness.sh: what a process that sources the
 # harness keeps of the git environment it inherited (issue #29).
 #
-# A suite started from inside a git hook, or from any wrapper that exports them,
-# inherits variables that select a repository, such as GIT_DIR and GIT_INDEX_FILE, and
-# every git call it makes then reads or writes that repository instead of its
-# own fixture. Each case hands such variables, or a throwaway global git config,
+# A suite started from inside a git hook, or from any wrapper that exports
+# them, inherits variables that select a repository, such as GIT_DIR and
+# GIT_INDEX_FILE, and every git call it makes then reads or writes that
+# repository instead of its own fixture. Each case hands such variables, or a throwaway global git config,
 # to a child bash process that sources the harness, and asserts:
 #
 #   - none of the names `git rev-parse --local-env-vars` prints, nor
@@ -17,11 +17,10 @@
 #     HEAD, index and local config byte-identical, and the fixture holds the
 #     child's commit (exp-003).
 #
-# The variables reach the child through `env`, an external command, never
-# through this process's environment: this suite sources the harness too, and a
-# prefix on a bash function would not reach the child at all (codespace
-# docs/coding-standards.md § 9.1). Each child first checks that it received
-# them, so a case cannot pass because nothing was handed over.
+# The variables reach each child through `env`, so they are set in that one
+# child and never in this suite's own process, which has sourced the harness
+# too. Each child first checks that it received them, so a case cannot pass
+# because nothing was handed over.
 #
 # Every repo the suite builds, the inherited "outer" repo included, lives under
 # the harness scratch dir (codespace docs/testing-standards.md § 4.2).
@@ -54,7 +53,7 @@ readonly CHILD_COMMIT_SUBJECT="fixture: commit made by the child"
 
 # The repository-selection variables, as git itself names them.
 repo_vars_list=""
-repo_vars_list="$(git rev-parse --local-env-vars)" || {
+repo_vars_list="$(git -C "$scratch" rev-parse --local-env-vars)" || {
   printf 'FATAL: git rev-parse --local-env-vars failed\n' >&2
   exit 1
 }
