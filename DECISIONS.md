@@ -30,7 +30,9 @@ waiver every future release bump re-trips and clears.
 
 Entry 18 is appended by the PR closing `#26`, which decoupled the test fixtures
 from the store's real release versions. That coupling had blocked a release
-commit at the pre-commit dangling-reference check.
+commit at the pre-commit dangling-reference check. Entry 16's paragraph on the
+gate classification was rewritten by the PR closing `#25`, which made the
+driver's `--repo` required and asserted.
 
 ---
 
@@ -721,18 +723,36 @@ that cannot reach the codespace helper owning it — the duplicate-derivation le
 push-time gate evaluating the pre-commit state, so it would not fix the thing it
 was built for.
 
-**The over-classification this leaves, named rather than left to be found.** The
-codespace estate classifies any `*/release.sh` invocation as a push obligation
-(its cs#1790 decision), because the two drivers that motivated that rule push
-from inside themselves. This one no longer does, so an agent-run
-`bash scripts/release.sh X.Y.Z` now demands a target and a marker on behalf of a
-command that pushes nothing. cs#1790's own revisit clause names this exact case
-and offers two resolutions: confirm the loud block is acceptable for the script,
-or rename it. The block is accepted. It is loud, it fails safe, it carries its
-own resolution message, and DEPLOY.md § 3 documents this driver as an operator
-command run from a terminal, where no PreToolUse gate is involved at all. A
-rename would buy nothing and would cost every reference to the script in this
-repo's docs, tests and CI step set.
+**The gate classification, and how the driver satisfies it.** The codespace
+estate classifies any `*/release.sh` invocation as a push obligation (its
+cs#1790 decision), because the two drivers that motivated that rule push from
+inside themselves. This one does not, but an agent-run invocation is gated all
+the same: the gates read the command's target from its own `--repo <abs-path>`
+argument, block a command that names none (codespace INVARIANTS.md
+§ Gate-context from arguments), and require the local-CI marker for the
+checkout's HEAD. cs#1790's revisit clause offers two resolutions for a driver
+that pushes nothing: accept the block, or rename the script. This entry first
+accepted the block, on the ground that it carried its own resolution message.
+That ground was false for this driver. The resolution the block names is
+`--repo`, and the driver's one-argument check refused it, so no Claude session
+could run the release procedure without a bypass (`#25`).
+
+The driver now satisfies the gate instead. It takes a REQUIRED `--repo
+<abs-path>`, the resolution miner-fleet DECISIONS.md entry 18 finding 3 adopted
+for its own release driver (cs#1611, cs#1618). The marker is produced the
+ordinary way before the driver is invoked, so no bypass is involved. The rename
+stays rejected: it would take the driver out of the gates' view rather than
+satisfy them, and it would cost every reference to the script in this repo's
+docs, tests and CI step set.
+
+`--repo` carries no authority of its own. The driver's repo root stays derived
+from the driver's own `BASH_SOURCE`, and `--repo` is only asserted against that
+root after both are resolved with `cd -P`. A later change keeps all three
+properties. The flag stays required, so the operator's command and a Claude
+session's are the same command. It stays asserted, because an unasserted flag
+could name one checkout to the gates while the driver wrote to another. And the
+root stays derived from `BASH_SOURCE`, because a driver that took its root from
+the flag would run one checkout's code against another checkout's tree.
 
 **Revisit if.** The push-time gates gain a way to evaluate a commit created
 DURING the invocation that triggered them — the driver could then push what it

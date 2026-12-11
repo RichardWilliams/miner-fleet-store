@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # The release procedure's own knowledge: the fail-closed gates a release bump is
-# verified by, and the one rendering of that list the driver's hand-off prints.
+# verified by, the one rendering of that list the driver's hand-off prints, and
+# the form the release driver is invoked in.
 #
 # A SIBLING of scripts/lib/repo-context.sh, not a part of it. THAT FILE'S HEADER
 # OWNS the coordinate-versus-procedure split, the INVARIANTS.md § Encapsulation
@@ -11,9 +12,10 @@
 #
 # What is true of THIS file and nowhere else: it declares no coordinate and
 # READS none, so it sources nothing. Every value below is a gate-script
-# basename, and a `source` of repo-context.sh would bind a dependency no line
-# uses. A consumer needing both sources both — scripts/release.sh does, and so
-# does DEPLOY.md § 3.1's hand path.
+# basename or the driver's invocation form, and a `source` of repo-context.sh
+# would bind a dependency no line uses. A consumer needing both sources both —
+# scripts/release.sh and scripts/check-release-notes-drift.sh do, and so does
+# DEPLOY.md § 3.1's hand path.
 #
 # Its file conventions are repo-context.sh's, for the reasons stated there:
 # source it and never execute it (mode 644), and its assignments are plain
@@ -83,3 +85,13 @@ render_gate_list() {
   done
   printf '%s' "$rendered"
 }
+
+# --- How the release driver is invoked ---------------------------------------
+
+# The driver's invocation form, everything but the version, named ONCE. The
+# driver builds its usage line from it, and check-release-notes-drift.sh builds
+# the re-run instruction its two drift failures print from it. When the driver
+# came to require --repo (DECISIONS.md entry 16), the gate's own spelling of the
+# command named a form the driver would refuse and had to be found and rewritten
+# by hand; reading the form from here keeps the two in step.
+export RELEASE_DRIVER_INVOCATION='bash scripts/release.sh --repo <abs-path>'
