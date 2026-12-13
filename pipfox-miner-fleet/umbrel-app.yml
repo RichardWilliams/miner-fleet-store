@@ -3,7 +3,7 @@ id: pipfox-miner-fleet
 name: Miner Fleet
 tagline: Manage your Bitaxe and NerdQAxe++ miners from one dashboard
 category: bitcoin
-version: "0.5.0"
+version: "0.6.0"
 port: 3007
 description: >-
   Miner Fleet is a self-hosted manager for open-source Bitcoin ASIC miners
@@ -21,12 +21,12 @@ description: >-
   begins — because AxeOS builds for different boards are not interchangeable and
   flashing the wrong binary bricks the device.
 releaseNotes: >-
-  Miner Fleet 0.5.0
-  New: a tuning advisor for Bitaxe boards recommends the next frequency and core voltage to try. You decide whether to apply it.
-  New: an optional autotuner for Bitaxe boards steps through settings on its own and keeps the best one it measures as usable. Its kill-switch is engaged every time the app starts.
-  New: a live autotuner card on each Bitaxe page shows the best setting found so far and every step it logged.
-  Clearer wording and typography across the dashboard.
-  The advisor and the autotuner stay idle until you set their tuning limits in config.env. Each Bitaxe page lists the settings still to set.
+  Miner Fleet 0.6.0
+  New: firmware updates show progress bars, one for downloading each image from GitHub and one for sending each image to the board.
+  New: a read-only view of the firmware the app has stored, with each file's size and whether its checksum matches the one the release publishes.
+  New: each update's log says whether every file was reused from the app's store or downloaded.
+  A board that never restarted after an update is now shown as not rebooted, instead of staying on Rebooting.
+  An update that ends without an answer from the board now records why and how much of the image was sent.
 developer: Pipfox
 submitter: Pipfox
 website: https://github.com/RichardWilliams/miner-fleet-store
