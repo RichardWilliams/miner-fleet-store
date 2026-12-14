@@ -1,7 +1,0 @@
-Miner Fleet 0.5.0
-New: a tuning advisor for Bitaxe boards recommends the next frequency and core voltage to try. You decide whether to apply it.
-New: an optional autotuner for Bitaxe boards steps through settings on its own and keeps the best one it measures as usable. Its kill-switch is engaged every time the app starts.
-New: a live autotuner card on each Bitaxe page shows the best setting found so far and every step it logged.
-Clearer wording and typography across the dashboard.
-The advisor and the autotuner stay idle until you set their tuning limits in config.env. Each Bitaxe page lists the settings still to set.
-
