@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # The release procedure's own knowledge: the fail-closed gates a release bump is
-# verified by, the one rendering of that list the driver's hand-off prints, and
-# the form the release driver is invoked in.
+# verified by, the one rendering of that list the driver's hand-off prints, the
+# branch a release is cut on, and the form the release driver is invoked in.
 #
 # A SIBLING of scripts/lib/repo-context.sh, not a part of it. THAT FILE'S HEADER
 # OWNS the coordinate-versus-procedure split, the INVARIANTS.md § Encapsulation
@@ -12,7 +12,8 @@
 #
 # What is true of THIS file and nowhere else: it declares no coordinate and
 # READS none, so it sources nothing. Every value below is a gate-script
-# basename or the driver's invocation form, and a `source` of repo-context.sh
+# basename, the release branch's name or the driver's invocation form, and a
+# `source` of repo-context.sh
 # would bind a dependency no line uses. A consumer needing both sources both —
 # scripts/release.sh and scripts/check-release-notes-drift.sh do, and so does
 # DEPLOY.md § 3.1's hand path.
@@ -86,6 +87,27 @@ render_gate_list() {
   printf '%s' "$rendered"
 }
 
+# --- The branch a release is cut on ------------------------------------------
+
+# release_branch_name <issue> <version> — the branch a release of <version>,
+# tracked by issue <issue>, is cut on: `chore-<issue>-release-<version>`, with
+# the version's dots as hyphens, e.g. `chore-31-release-0-5-0`.
+#
+# The release is cut in its own worktree, created on this branch before the
+# driver runs (DECISIONS.md entry 19). The driver refuses a checkout on any
+# other branch, and it names this branch in the push and the PR it hands back.
+# The name has this shape because the codespace worktree creator refuses a
+# branch without a conventional type and an issue number, or with a `.` in it;
+# entry 19 records that. The driver's check, its hand-off and the test suite
+# all read the name from here, so none of them spells it a second time.
+#
+# The arguments are not validated here. The driver validates both before it
+# calls this, and its refusal message calls it with the placeholders `<N>` and
+# `X.Y.Z` to print the name's shape.
+release_branch_name() {
+  printf 'chore-%s-release-%s' "$1" "${2//./-}"
+}
+
 # --- How the release driver is invoked ---------------------------------------
 
 # The driver's invocation form, everything but the version, named ONCE. The
@@ -93,5 +115,6 @@ render_gate_list() {
 # the re-run instruction its two drift failures print from it. When the driver
 # came to require --repo (DECISIONS.md entry 16), the gate's own spelling of the
 # command named a form the driver would refuse and had to be found and rewritten
-# by hand; reading the form from here keeps the two in step.
-export RELEASE_DRIVER_INVOCATION='bash scripts/release.sh --repo <abs-path>'
+# by hand; reading the form from here keeps the two in step. `--issue` joined it
+# when the release branch came to carry the issue number (entry 19).
+export RELEASE_DRIVER_INVOCATION='bash scripts/release.sh --repo <abs-path> --issue <N>'

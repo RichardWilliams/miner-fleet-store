@@ -259,9 +259,10 @@ write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_VERSION")" 'Something e
 run_case 'drift: a listing that differs from the Release body fails' 1 "$root" 'The fleet is live.'
 run_case 'drift: the failure names the upstream value too' 1 "$root" 'Something else entirely.'
 # The re-run instruction is the command an operator or agent copies from this
-# failure, so it must be one the driver accepts: the driver requires --repo.
-run_case 'drift: the re-run instruction carries the required --repo' 1 "$root" \
-  "re-run bash scripts/release.sh --repo <abs-path> ${FIXTURE_VERSION}"
+# failure, so it must be one the driver accepts: the driver requires --repo and
+# --issue. #33 exp-010
+run_case 'drift: the re-run instruction carries the required --repo and --issue' 1 "$root" \
+  "re-run bash scripts/release.sh --repo <abs-path> --issue <N> ${FIXTURE_VERSION}"
 
 # A body that differs only in a paragraph BREAK is still drift. Folding
 # collapses whitespace, so a gate that normalised too eagerly would pass this.
@@ -360,8 +361,9 @@ root="$(make_fixture stale_vendored_directory)"
 write_emitted_manifest "$root" "${FIXTURE_VERSION}" "${scratch}/base-body.txt"
 write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_OTHER_VERSION")" "$BASE_BODY"
 run_case 'fail-closed: a vendored directory naming another version fails' 1 "$root" "but the manifest pins ${FIXTURE_VERSION}"
-run_case 'fail-closed: the stale-directory re-run instruction carries --repo' 1 "$root" \
-  "re-run bash scripts/release.sh --repo <abs-path> ${FIXTURE_VERSION}"
+# #33 exp-010
+run_case 'fail-closed: the stale-directory re-run instruction carries --repo and --issue' 1 "$root" \
+  "re-run bash scripts/release.sh --repo <abs-path> --issue <N> ${FIXTURE_VERSION}"
 
 # The vendored root directory is gone entirely.
 root="$(make_fixture no_vendor_root)"

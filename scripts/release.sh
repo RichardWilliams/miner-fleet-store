@@ -3,13 +3,23 @@
 # Cut a store release for miner-fleet X.Y.Z.
 #
 # A release starts in miner-fleet, not here. Once that repo has published the
-# image and the GitHub Release, THIS script is the whole store-side procedure:
-# it resolves the digest from the registry, fetches the Release body and the
+# image and the GitHub Release, the store-side procedure is two steps: create
+# the release worktree, then run THIS script from inside it. The script
+# resolves the digest from the registry, fetches the Release body and the
 # deployment contract, asserts the contract against the current compose, and
 # only then rewrites the pinned version, the image reference and the listing's
 # release notes, commits them, and hands the operator the push. DEPLOY.md § 3
-# keeps the equivalent hand-edit as the recovery path for when this script
-# cannot run.
+# documents both steps and keeps the equivalent hand-edit as the recovery path
+# for when this script cannot run.
+#
+# IT RUNS IN THE RELEASE WORKTREE AND NEVER MOVES A BRANCH. The release branch,
+# `release_branch_name` in scripts/lib/release-context.sh, exists before the
+# script runs, in its own linked worktree that the operator created from the
+# remote's default branch. The script contains no command that creates,
+# deletes or switches a branch or a worktree. Before it fetches anything it
+# refuses two checkouts: the repo's main checkout, which stays on its default
+# branch, and a checkout on any branch but the one derived from `--issue` and
+# the version. DECISIONS.md entry 19 records why.
 #
 # WHAT IT DOES. The body below is divided into numbered steps and THESE ARE
 # THOSE NUMBERS, so a reference here lands on the section it names rather than
@@ -30,12 +40,12 @@
 #          whole of what it looks for, so a secret carrying none of those
 #          prefixes is not covered (entry 15).
 #   6      Assert the contract against the current compose.
-#   7-8    Check out `release-X.Y.Z`, then write the bump.
-#   9      Re-run every gate in `RELEASE_GATES` against what was written.
-#   10-11  Commit, and stop — printing the commands the operator runs next,
+#   7      Write the bump.
+#   8      Re-run every gate in `RELEASE_GATES` against what was written.
+#   9-10   Commit, and stop — printing the commands the operator runs next,
 #          without pushing and without opening a PR (entry 16).
 #
-# Steps 1-6 all complete before step 8 writes anything, which is what leaves the
+# Steps 1-6 all complete before step 7 writes anything, which is what leaves the
 # tree as it was when a run refuses. The guard further down keeps that true
 # across a crashed previous run.
 #
@@ -52,14 +62,19 @@
 # whether a PR is already open for the branch, printing the push alone and
 # naming that PR when there is one.
 #
-# usage: bash scripts/release.sh --repo <abs-path> X.Y.Z
+# usage: bash scripts/release.sh --repo <abs-path> --issue <N> X.Y.Z
 #
 # --repo is REQUIRED, and it is asserted, never trusted. The repo root stays
 # derived from this script's own BASH_SOURCE, and --repo must resolve to that
 # same directory or the run is refused before anything is fetched or written.
-# The flag gives the codespace PreToolUse gates an extractable target for this
-# command (codespace INVARIANTS.md § Gate-context from arguments; cs#1611,
-# cs#1618). DECISIONS.md entry 16 records the contract and its precedent.
+# Run from the release worktree, both name that worktree. The flag gives the
+# codespace PreToolUse gates an extractable target for this command (codespace
+# INVARIANTS.md § Gate-context from arguments; cs#1611, cs#1618). DECISIONS.md
+# entry 16 records the contract and its precedent.
+#
+# --issue is REQUIRED: the release's own tracking issue, a positive integer. It
+# names the release branch the checkout must be on, and the PR the hand-off
+# composes closes it.
 #
 # Environment: RELEASE_REMOTE overrides the git remote named in the push command
 # this script hands back; with it unset the first configured remote is used.
@@ -113,7 +128,7 @@ for tool in docker gh git python3; do
 done
 
 git -C "$repo_root" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
-  || fail "${repo_root} is not a git work tree; the release driver commits a release branch"
+  || fail "${repo_root} is not a git work tree; the release driver commits on a release branch"
 
 # The remote is resolved HERE, with the other guards, because the only thing this
 # script does with it is NAME it in the push command it hands back at the end. An
@@ -134,9 +149,11 @@ for gate in "${RELEASE_GATES[@]}"; do
   [[ -f "${script_dir}/${gate}.sh" ]] || fail "gate script not found at ${script_dir}/${gate}.sh"
 done
 
-# --- the arguments: an asserted --repo, and a version that is only a version -
+# --- the arguments: an asserted --repo, an issue number, and a version -------
 
 repo_arg=""
+issue=""
+issue_given=0
 version=""
 while (( $# > 0 )); do
   case "$1" in
@@ -146,8 +163,15 @@ while (( $# > 0 )); do
       repo_arg="$2"
       shift 2
       ;;
+    --issue)
+      (( issue_given == 0 )) || fail "--issue given more than once. ${USAGE_LINE}"
+      [[ $# -ge 2 && -n "$2" ]] || fail "--issue requires a value. ${USAGE_LINE}"
+      issue_given=1
+      issue="$2"
+      shift 2
+      ;;
     -*)
-      fail "unrecognised option '$1': the driver takes only --repo <abs-path> and one version. ${USAGE_LINE}"
+      fail "unrecognised option '$1': the driver takes only --repo <abs-path>, --issue <N> and one version. ${USAGE_LINE}"
       ;;
     *)
       [[ -z "$version" ]] || fail "unexpected argument '$1': the driver takes exactly one version. ${USAGE_LINE}"
@@ -165,11 +189,56 @@ resolved_repo_arg="$(cd -P "$repo_arg" && pwd)" \
 [[ "$resolved_repo_arg" == "$repo_root" ]] \
   || fail "--repo (${repo_arg}) resolves to ${resolved_repo_arg}, which does not match the repo this script runs from (${repo_root}). The flag is asserted against the script's own BASH_SOURCE-derived location and never trusted on its own. ${USAGE_LINE}"
 
+# --- never the main checkout ---------------------------------------------------
+#
+# A release is cut in its own linked worktree, never in the repo's main
+# checkout, which stays on its default branch (DECISIONS.md entry 19). The main
+# checkout is the one whose git dir IS the common git dir; a linked worktree has
+# a git dir of its own under the common one. Both are asked for as absolute
+# paths, so the comparison does not depend on where git was run from.
+#
+# This refusal comes before the --issue and version checks below, so a run from
+# the main checkout is pointed at the worktree step whatever else is wrong with
+# its arguments. Its message prints the branch's shape from the one function
+# that derives it, with placeholders in place of the issue and the version.
+if ! git_dirs="$(git -C "$repo_root" rev-parse --path-format=absolute --git-dir --git-common-dir)"; then
+  fail "git could not report the git directories of ${repo_root}, so the driver cannot tell whether it is running in the main checkout"
+fi
+own_git_dir="$(printf '%s\n' "$git_dirs" | sed -n '1p')"
+common_git_dir="$(printf '%s\n' "$git_dirs" | sed -n '2p')"
+if [[ "$own_git_dir" == "$common_git_dir" ]]; then
+  branch_shape="$(release_branch_name '<N>' 'X.Y.Z')"
+  fail "${repo_root} is this repo's main checkout, and a release is never cut there: the main checkout stays on its default branch (DECISIONS.md entry 19). Nothing has been fetched or written. Cut the release in its own worktree, in two steps (DEPLOY.md § 3):
+
+  1. Create the release worktree on ${branch_shape}, where <N> is the release's tracking issue. In a codespace session, run the codespace's scripts/worktree-new.sh --repo ${repo_root} --branch ${branch_shape}. On a machine without a codespace, DEPLOY.md § 3 gives the plain git equivalent.
+  2. Run the driver from inside that worktree, with --repo naming it: ${RELEASE_DRIVER_INVOCATION} X.Y.Z"
+fi
+
+[[ "$issue_given" -eq 1 ]] || fail "--issue is required. ${USAGE_LINE}"
+[[ "$issue" =~ ^[1-9][0-9]*$ ]] \
+  || fail "--issue must be a positive integer, the release's tracking issue: '${issue}'. ${USAGE_LINE}"
+
 [[ -n "$version" ]] || fail "no version given. ${USAGE_LINE}"
 if [[ "$version" == *"@"* || "$version" == *"sha256:"* ]]; then
   fail "'${version}' carries an image digest. This script never accepts a digest as an argument and never reads one from a file the upstream repo produced — it resolves the multi-arch index digest from the registry itself (DECISIONS.md entry 4). Pass the semver alone, in the form: ${RELEASE_DRIVER_INVOCATION} X.Y.Z"
 fi
 [[ "$version" =~ ^${SEMVER_ERE}$ ]] || fail "'${version}' is not a semver of the form X.Y.Z. ${USAGE_LINE}"
+
+# --- only on the derived release branch --------------------------------------
+#
+# The checkout must already be on the branch this release is cut on. The driver
+# never creates or switches one, so a checkout on the default branch, on another
+# release's branch, or on this release's branch under a different --issue is
+# refused here, before anything is fetched or written (DECISIONS.md entry 19).
+branch="$(release_branch_name "$issue" "$version")"
+if found_branch="$(git -C "$repo_root" symbolic-ref --quiet --short HEAD)"; then
+  found_description="branch ${found_branch}"
+else
+  found_description="a detached HEAD"
+fi
+if [[ "$found_description" != "branch ${branch}" ]]; then
+  fail "a release of ${version} for issue #${issue} is cut on branch ${branch}, but ${repo_root} has ${found_description} checked out. The driver never creates or switches a branch. Nothing has been fetched or written. Run it from the worktree on ${branch}, creating that worktree first as DEPLOY.md § 3 describes, or pass the --issue the worktree you are in was created for."
+fi
 
 # --- the tree this run is about to write must start clean --------------------
 #
@@ -178,7 +247,7 @@ fi
 # construction — nothing is written before them — but it is a claim about the
 # TREE, and the tree is only untouched if it was clean when this run started.
 #
-# A previous run killed between the tree write (step 8) and the commit (step 10)
+# A previous run killed between the tree write (step 7) and the commit (step 9)
 # leaves a bump sitting uncommitted. Without this guard a retry that then failed
 # early would print "nothing has been written — the working tree is exactly as
 # it was" over the top of those leftovers, which is false about the tree the
@@ -317,19 +386,7 @@ if ! bash "${script_dir}/check-deploy-contract.sh" --contract "$staged_contract"
   fail "the v${version} deployment contract is not satisfied by the current ${COMPOSE_REL_PATH}. NOTHING has been written — the working tree is exactly as it was. Reconcile the compose with the contract (this repo asserts against the contract and never generates from it, DECISIONS.md entry 12), then re-run."
 fi
 
-# --- 7. the release branch ----------------------------------------------------
-
-branch="release-${version}"
-current_branch="$(git -C "$repo_root" rev-parse --abbrev-ref HEAD)"
-if [[ "$current_branch" != "$branch" ]]; then
-  if git -C "$repo_root" show-ref --verify --quiet "refs/heads/${branch}"; then
-    git -C "$repo_root" checkout "$branch"
-  else
-    git -C "$repo_root" checkout -b "$branch"
-  fi
-fi
-
-# --- 8. write the tree --------------------------------------------------------
+# --- 7. write the tree --------------------------------------------------------
 
 vendor_root="${repo_root}/${VENDOR_REL_DIR}"
 mkdir -p "$vendor_root"
@@ -369,7 +426,7 @@ cat "${staging}/compose.out" > "$compose"
 
 printf 'release: wrote version %s, image tag %s and digest %s\n' "$version" "$version" "$digest"
 
-# --- 9. verify the written tree ----------------------------------------------
+# --- 8. verify the written tree ----------------------------------------------
 
 printf 'release: re-running the gates against the written tree\n'
 for gate in "${RELEASE_GATES[@]}"; do
@@ -377,13 +434,13 @@ for gate in "${RELEASE_GATES[@]}"; do
     || fail "post-write verification failed: ${gate}.sh does not pass against the tree this run just wrote. The tree is on branch ${branch} and nothing has been committed."
 done
 
-# --- 10. commit, and stop short of the push ----------------------------------
+# --- 9. commit, and stop short of the push -----------------------------------
 #
 # The driver COMMITS and STOPS. It does not push, and it does not open the PR.
 # That boundary is a recorded decision rather than a missing step: the push-time
 # gates evaluate whatever is HEAD when they fire, and they fire when THIS script
 # is INVOKED — before the commit below exists. A push issued from in here would
-# therefore carry a SHA no gate had seen, verified by the gates re-run in step 9
+# therefore carry a SHA no gate had seen, verified by the gates re-run in step 8
 # and by none of `.local-ci.yml`'s test suites. The operator runs the push, where
 # every gate evaluates the actual commit (DECISIONS.md entry 16, and INVARIANTS.md
 # § Local CI Equivalence, which is the system-wide rule that decides it).
@@ -400,7 +457,7 @@ else
   git -C "$repo_root" commit -m "chore(release): pin miner-fleet ${version}"
 fi
 
-# --- 11. hand back the commands the operator runs next -----------------------
+# --- 10. hand back the commands the operator runs next -----------------------
 #
 # Whether a PR is already open is read from GitHub itself, which is the artefact
 # that actually decides it. A re-run after the operator has opened one prints the
@@ -415,6 +472,8 @@ existing_pr="$(gh pr list --repo "$STORE_REPO_SLUG" --head "$branch" --state ope
 # escaped because they are prose in the body, not command substitution here; the
 # gate sentence is the one part built rather than written (render_gate_list).
 pr_body="$(cat <<PR_BODY
+Closes #${issue}
+
 Pins ${UPSTREAM_IMAGE}:${version}@${digest}.
 
 The digest is the multi-arch INDEX digest read from the registry's top-level \`Digest:\` line, never a per-platform manifest digest (DECISIONS.md entry 4).
@@ -439,7 +498,7 @@ else
 Then open the PR:
 
   gh pr create --repo ${STORE_REPO_SLUG} --head ${branch} \\
-    --title "chore(release): pin miner-fleet ${version}" \\
+    --title "chore(release): pin miner-fleet ${version} (#${issue})" \\
     --body "\$(cat <<'PR_BODY'
 ${pr_body}
 PR_BODY

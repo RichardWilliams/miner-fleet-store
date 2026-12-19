@@ -71,21 +71,69 @@ section first; it ends with a mandatory artefact verification that gates this
 store bump. Do not begin here.
 
 Once miner-fleet has published `X.Y.Z`, has a **GitHub Release** for `vX.Y.Z`,
-and its tagged tree carries `deploy/contract.json`, the store-side procedure
-starts with one command, run from a clean checkout of this repo:
+and its tagged tree carries `deploy/contract.json`, the store-side procedure is
+two steps. The release is cut in its own worktree, never in this repo's main
+checkout, which stays on its default branch throughout (DECISIONS.md entry 19).
 
-```bash
-bash scripts/release.sh --repo <abs-path> X.Y.Z
+Every release has a tracking issue in this repo, `#N`, and its PR closes it.
+The release branch carries that number:
+
+```text
+chore-<N>-release-X-Y-Z
 ```
 
-`<abs-path>` is the absolute path to that checkout, and `--repo` is required.
-The script works out its own repo from where the script itself lives, and only
-checks that `--repo` resolves to that same directory: it refuses the run if
-not, before anything is fetched or written, so the flag can never point the
-script at another checkout. The flag exists because the codespace gates that
+That is the version with its dots as hyphens, so issue 31's release of `0.5.0`
+is cut on `chore-31-release-0-5-0`. The name is derived once, by
+`release_branch_name` in `scripts/lib/release-context.sh`. It has this shape
+because the codespace worktree creator accepts only a branch named for a
+conventional-commit type and an issue number, with no `.` in it.
+
+**Step 1 — create the release worktree** on that branch, cut from the remote's
+default branch.
+
+In a codespace session, run the codespace's `scripts/worktree-new.sh` with this
+repo's main checkout as `--repo`:
+
+```bash
+scripts/worktree-new.sh --repo <main checkout> --branch chore-<N>-release-X-Y-Z
+```
+
+It fetches the remote, branches from `<remote>/<default-branch>`, adds the
+worktree at `<main checkout>/.worktrees/chore-<N>-release-X-Y-Z`, and records the
+worktree's branch for the codespace gates.
+
+On a machine without a codespace, plain git gives the same tree:
+
+```bash
+git -C <main checkout> fetch <remote>
+git -C <main checkout> worktree add -b chore-<N>-release-X-Y-Z \
+  .worktrees/chore-<N>-release-X-Y-Z <remote>/<default-branch>
+```
+
+`<remote>` and `<default-branch>` are this repo's own, `origin` and `main` on a
+standard clone.
+
+**Step 2 — run the driver from inside that worktree**, naming the worktree as
+`--repo` and the tracking issue as `--issue`:
+
+```bash
+bash <worktree>/scripts/release.sh --repo <worktree> --issue <N> X.Y.Z
+```
+
+`<worktree>` is the absolute path to the release worktree, and both flags are
+required. The script works out its own repo from where the script itself lives,
+and only checks that `--repo` resolves to that same directory: it refuses the
+run if not, before anything is fetched or written, so the flag can never point
+the script at another checkout. The flag exists because the codespace gates that
 decide whether a Claude session may run this command read the target repo from
 the command's own `--repo` argument and refuse a command that names none
 (DECISIONS.md entry 16).
+
+The script never creates or switches a branch. Before it fetches anything it
+refuses to run in the main checkout, naming step 1. It also refuses a checkout
+on any branch other than `chore-<N>-release-X-Y-Z` for the `--issue` and
+version given, naming the branch it expected and the one it found. A refused run
+has fetched and written nothing.
 
 It needs `docker`, `gh`, `git` and `python3` on your PATH and a `gh` that is
 already authenticated. The version argument is the version and only ever the
@@ -120,28 +168,33 @@ In order, it:
 7. **Re-runs every gate in `RELEASE_GATES`** — the list declared once in
    `scripts/lib/release-context.sh`, which is also the list this document's
    recovery path runs in § 3.1 step 5 — against the tree it just wrote.
-8. **Commits the bump on branch `release-X.Y.Z`, and stops there.** It does not
-   push and it does not open the PR. The push-time gates evaluate whatever is
-   HEAD when they fire, and they fire when the driver is *invoked* — before the
-   commit exists — so a push from inside it would carry a commit nothing had
-   validated at its own SHA (DECISIONS.md entry 16). Re-running for the same
-   version after a mid-sequence failure rewrites the same bytes and makes no
-   second commit.
+8. **Commits the bump at the worktree's HEAD, on `chore-<N>-release-X-Y-Z`, and
+   stops there.** The commit subject is `chore(release): pin miner-fleet X.Y.Z`.
+   It does not push and it does not open the PR. The push-time gates evaluate
+   whatever is HEAD when they fire, and they fire when the driver is *invoked* —
+   before the commit exists — so a push from inside it would carry a commit
+   nothing had validated at its own SHA (DECISIONS.md entry 16). Re-running in
+   the same worktree for the same version after a mid-sequence failure rewrites
+   the same bytes and makes no second commit.
 
 Then finish by hand. The driver prints each of the first two commands with this
 run's own values already filled in — copy them from its output rather than
 retyping them:
 
-- **Push the branch**, with `git -C <repo> push --set-upstream <remote>
-  release-X.Y.Z`. This is the step every push-time gate runs against, and it
-  evaluates the commit the driver actually made.
-- **Open the PR** with the `gh pr create` command the driver printed; its body is
-  composed from the run that just happened, down to the gates that verified it.
-  Re-running the driver once the PR is open prints the push alone and names the
-  open PR instead, so a resumed release is never handed an invitation to open a
-  second one.
+- **Push the branch**, with `git -C <worktree> push --set-upstream <remote>
+  chore-<N>-release-X-Y-Z`. This is the step every push-time gate runs against,
+  and it evaluates the commit the driver actually made.
+- **Open the PR** with the `gh pr create` command the driver printed. It names
+  `--head chore-<N>-release-X-Y-Z` and the title
+  `chore(release): pin miner-fleet X.Y.Z (#N)`, and its body opens with
+  `Closes #N`, followed by text composed from the run that just happened, down
+  to the gates that verified it. Re-running the driver once the PR is open
+  prints the push alone and names the open PR instead, so a resumed release is
+  never handed an invitation to open a second one.
 - **Merge the PR.** The merge to `main` is what publishes the release; umbreld
-  polls `main`.
+  polls `main`. In a codespace session the merge cleanup removes the release
+  worktree; without one, remove it with `git -C <main checkout> worktree remove
+  <worktree>`.
 - **Wait up to 5 minutes**, then confirm the Update button appears in the Umbrel
   UI and apply it.
 
@@ -151,7 +204,9 @@ retyping them:
 `scripts/release.sh` cannot run — no `docker`, no authenticated `gh`, or a
 machine without python3. It reaches the same end state by hand; the same values
 have to land in the same places, and every gate in `.local-ci.yml` still has to
-pass before the push.
+pass before the push. It is done in a release worktree created as § 3 step 1
+describes, never in the main checkout, and every command below runs from inside
+that worktree.
 
 1. **Capture the index digest.** Read the `Digest:` line from:
 
@@ -267,9 +322,12 @@ other than `linux/amd64`, or the amd64 entry is missing. This is a miner-fleet
 release defect — fix it there and cut a new patch release. Do not work around it
 here.
 
-**Roll back.** Run `bash scripts/release.sh --repo <abs-path> <previous-version>`, then push the
-branch it prepares and merge the PR you open from it, exactly as § 3 describes.
-Umbrel treats it as an update like any other. The script re-resolves that
+**Roll back.** A roll-back is a release of the previous version, cut by § 3's
+same two steps under its own tracking issue `#N`. Create the release worktree on
+`chore-<N>-release-<previous-version with hyphens>`, then run `bash
+<worktree>/scripts/release.sh --repo <worktree> --issue <N> <previous-version>`
+from inside it. Push the branch it prepares and merge the PR you open from it,
+exactly as § 3 describes. Umbrel treats it as an update like any other. The script re-resolves that
 version's digest from the registry and re-vendors that version's Release
 body and contract, so the roll-back is a real, gate-checked bump rather than a
 partial revert — which matters because the gates fail closed on a vendored
