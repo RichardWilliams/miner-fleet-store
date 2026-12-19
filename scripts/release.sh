@@ -197,6 +197,11 @@ resolved_repo_arg="$(cd -P "$repo_arg" && pwd)" \
 # a git dir of its own under the common one. Both are asked for as absolute
 # paths, so the comparison does not depend on where git was run from.
 #
+# The answer is checked for its shape before it is compared, and anything but
+# exactly two absolute paths is a refusal. A git older than 2.31 does not know
+# `--path-format` and echoes it back as a line of its own, and two values that
+# can never be equal would otherwise let the main checkout through.
+#
 # This refusal comes before the --issue and version checks below, so a run from
 # the main checkout is pointed at the worktree step whatever else is wrong with
 # its arguments. Its message prints the branch's shape from the one function
@@ -206,6 +211,14 @@ if ! git_dirs="$(git -C "$repo_root" rev-parse --path-format=absolute --git-dir 
 fi
 own_git_dir="$(printf '%s\n' "$git_dirs" | sed -n '1p')"
 common_git_dir="$(printf '%s\n' "$git_dirs" | sed -n '2p')"
+extra_git_dir_lines="$(printf '%s\n' "$git_dirs" | sed -n '3,$p')"
+if [[ "$own_git_dir" != /* || "$common_git_dir" != /* || -n "$extra_git_dir_lines" ]]; then
+  fail "git did not report two absolute git directories for ${repo_root}, so the driver cannot tell whether it is running in the main checkout. It answered:
+
+${git_dirs}
+
+The driver asks for them with 'git rev-parse --path-format=absolute', which needs git 2.31 or later. Nothing has been fetched or written."
+fi
 if [[ "$own_git_dir" == "$common_git_dir" ]]; then
   branch_shape="$(release_branch_name '<N>' 'X.Y.Z')"
   fail "${repo_root} is this repo's main checkout, and a release is never cut there: the main checkout stays on its default branch (DECISIONS.md entry 19). Nothing has been fetched or written. Cut the release in its own worktree, in two steps (DEPLOY.md § 3):

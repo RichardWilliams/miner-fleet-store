@@ -285,8 +285,14 @@ that worktree.
    that refuses a stale second `upstream/vX.Y.Z/` directory, and
    `check-deploy-contract.sh` would go on reading the pinned one and pass.
 
-6. **Open a PR and merge it.** The merge to `main` is what publishes the
-   release; umbreld polls `main`.
+6. **Commit, push, open a PR and merge it**, in the shape the driver uses, so
+   the hand-cut release closes its tracking issue too. Commit with the subject
+   `chore(release): pin miner-fleet X.Y.Z`. Push with `git -C <worktree> push
+   --set-upstream <remote> chore-<N>-release-X-Y-Z`. Open the PR with `--head
+   chore-<N>-release-X-Y-Z` and the title
+   `chore(release): pin miner-fleet X.Y.Z (#N)`, and start its body with
+   `Closes #N`. The merge to `main` is what publishes the release; umbreld polls
+   `main`.
 
 7. **Wait up to 5 minutes**, then confirm the Update button appears in the
    Umbrel UI and apply it.

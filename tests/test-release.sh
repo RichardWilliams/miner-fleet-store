@@ -682,6 +682,30 @@ refused_unfetched 'main checkout: a run with --issue' 'is this repo'"'"'s main c
 refused_unfetched 'main checkout: a run without --issue' 'is this repo'"'"'s main checkout' \
   "$root" --repo "$root" "$TARGET_VERSION"
 
+# The main-checkout test FAILS CLOSED when git cannot answer it in the form the
+# driver asks for. A git older than 2.31 does not know `--path-format`, echoes
+# it back as a line of its own and prints the git dirs relative; read naively,
+# that answer can never say "main checkout". This fixture's PATH carries a git
+# that answers that way and hands every other invocation to the real one.
+root="$(make_fixture main_checkout_old_git)"
+real_git="$(command -v git)"
+cat > "${root}/fake-bin/git" <<OLDGIT
+#!/usr/bin/env bash
+# A git that predates --path-format: it echoes the flag and answers relative.
+for argument in "\$@"; do
+  if [[ "\$argument" == '--path-format=absolute' ]]; then
+    printf '%s\n.git\n.git\n' "\$argument"
+    exit 0
+  fi
+done
+exec '${real_git}' "\$@"
+OLDGIT
+chmod +x "${root}/fake-bin/git"
+refused_unfetched 'main checkout: a git that cannot report absolute git dirs' \
+  'did not report two absolute git directories' "$root" --repo "$root" --issue "$ISSUE" "$TARGET_VERSION"
+assert_case 'main checkout: that refusal leaves the main checkout on main' \
+  0 'checked out: [main]' checked_out_is "$root" main
+
 # ---------------------------------------------------------------------------
 # ONLY THE DERIVED BRANCH IS ACCEPTED. A linked worktree on the default branch,
 # on a detached HEAD, or on the branch of another --issue is refused before
