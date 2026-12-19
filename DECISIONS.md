@@ -950,8 +950,9 @@ because the driver's root is still derived from its own `BASH_SOURCE`, and
 every code consumer reads it from there: the driver and the suites never spell
 it a second time. Operator documentation may show the name's shape, and names
 that declaration as its source. The driver never moves a branch. A new
-release step that needs a branch or a worktree belongs to step 1 of DEPLOY.md
-§ 3, before the driver runs, and not in the driver. Any refusal the driver adds
+release step that needs a branch or a worktree belongs to the procedure step
+that runs before the driver, and never to the driver itself. (That step is
+currently the first step of DEPLOY.md § 3.) Any refusal the driver adds
 for its checkout fires before the first fetch, like the two above. This repo's
 tracked code reads no codespace state, and a codespace script is named only as
 a step the operator runs.
