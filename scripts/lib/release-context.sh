@@ -15,8 +15,8 @@
 # basename, the release branch's name or the driver's invocation form, and a
 # `source` of repo-context.sh
 # would bind a dependency no line uses. A consumer needing both sources both —
-# scripts/release.sh and scripts/check-release-notes-drift.sh do, and so does
-# DEPLOY.md § 3.1's hand path.
+# scripts/prepare-release.sh and scripts/check-release-notes-drift.sh do, and so
+# does DEPLOY.md § 3.1's hand path.
 #
 # Its file conventions are repo-context.sh's, for the reasons stated there:
 # source it and never execute it (mode 644), and its assignments are plain
@@ -28,15 +28,16 @@
 # driver guards their existence before it fetches anything and re-runs every one
 # of them against the tree it just wrote; the hand-off it prints names them in
 # its PR body; DEPLOY.md § 3.1's hand path sources this file and loops over the
-# same array; and tests/test-release.sh copies exactly these gates into every
-# fixture it builds.
+# same array; and tests/test-prepare-release.sh copies exactly these gates into
+# every fixture it builds.
 #
-# The list lived in scripts/release.sh until a second, hand-written copy of it
-# in that script's own PR body drifted: the body named three gates while the
-# array ran four, having missed check-secret-leak.sh when that gate was added.
-# A driver can be sourced by nothing, so a doc or a suite that wanted the list
-# had no choice but to spell it out again. Declaring it in a sourceable library
-# is what lets every consumer READ it instead (INVARIANTS.md § Encapsulation).
+# The list lived in scripts/prepare-release.sh until a second, hand-written copy
+# of it in that script's own PR body drifted: the body named three gates while
+# the array ran four, having missed check-secret-leak.sh when that gate was
+# added. A driver can be sourced by nothing, so a doc or a suite that wanted the
+# list had no choice but to spell it out again. Declaring it in a sourceable
+# library is what lets every consumer READ it instead
+# (INVARIANTS.md § Encapsulation).
 #
 # Two sites still name these gates and can read neither this array nor anything
 # derived from it, so each is held true by its own mechanism rather than by care:
@@ -44,10 +45,10 @@
 #   - `.local-ci.yml` runs each gate as its own named step with its own timeout
 #     and its own rationale, and runs the repo's test suites besides. It is the
 #     operator-authored CI step set (INVARIANTS.md § Local CI Equivalence) rather
-#     than a copy of this list, and YAML can source nothing. tests/test-release.sh
-#     asserts that every entry here has a step there, so a gate added to this
-#     array and forgotten there goes red instead of running at bump time and
-#     never at push time.
+#     than a copy of this list, and YAML can source nothing.
+#     tests/test-prepare-release.sh asserts that every entry here has a step
+#     there, so a gate added to this array and forgotten there goes red instead
+#     of running at bump time and never at push time.
 #   - DEPLOY.md § 3.1 step 5's prose names two of them individually, to say why
 #     the SET has to be run together rather than to enumerate the set. Adding a
 #     gate here does not date it.
@@ -117,4 +118,4 @@ release_branch_name() {
 # command named a form the driver would refuse and had to be found and rewritten
 # by hand; reading the form from here keeps the two in step. `--issue` joined it
 # when the release branch came to carry the issue number (entry 19).
-export RELEASE_DRIVER_INVOCATION='bash scripts/release.sh --repo <abs-path> --issue <N>'
+export RELEASE_DRIVER_INVOCATION='bash scripts/prepare-release.sh --repo <abs-path> --issue <N>'

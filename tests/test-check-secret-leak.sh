@@ -40,7 +40,7 @@ for required in "$SCRIPT_UNDER_TEST" "$COMMON_LIB" "$CONTEXT_LIB" "$PATTERNS_LIB
 done
 
 # The app id and the vendored-artefact paths come from the one place that
-# declares them, the same way tests/test-release.sh does.
+# declares them, the same way tests/test-prepare-release.sh does.
 # shellcheck source=SCRIPTDIR/../scripts/lib/repo-context.sh
 source "$CONTEXT_LIB"
 
@@ -115,11 +115,11 @@ readonly CLEAN_COMPOSE="services:
 
 # Build a miniature repo. $1 = fixture name. Returns the fixture root.
 #
-# The vendored artefacts sit where scripts/release.sh would have written them,
-# read from the same declaration the driver reads. This gate is the one that
-# never derives that path itself — it walks the vendored root recursively — so a
-# name spelled out here would be a name nothing could contradict, green against a
-# declaration production code had already moved off.
+# The vendored artefacts sit where scripts/prepare-release.sh would have written
+# them, read from the same declaration the driver reads. This gate is the one
+# that never derives that path itself — it walks the vendored root recursively —
+# so a name spelled out here would be a name nothing could contradict, green
+# against a declaration production code had already moved off.
 make_fixture() {
   local name="$1"
   local root="${scratch}/${name}"

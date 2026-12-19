@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Tests for scripts/release.sh.
+# Tests for scripts/prepare-release.sh.
 #
 # Every case builds its own miniature store repo under the harness scratch dir —
 # the driver, the gates it runs, the libraries they source, an app
@@ -11,7 +11,8 @@
 # on the branch the release is cut on, and runs THAT worktree's copy of the
 # driver — the two-step procedure DEPLOY.md § 3 gives the operator (DECISIONS.md
 # entry 19). No codespace script is called or stubbed. The remote is there to be
-# asserted to hold no release branch: the driver commits and stops, and a bare
+# asserted to hold no release branch, and in the no-push case to hold exactly
+# the refs it held before the run: the driver commits and stops, and a bare
 # repo beside the fixture is what makes "it pushed nothing" checkable against a
 # real artefact rather than against the driver's own words.
 #
@@ -31,13 +32,14 @@
 # the fixture, so a release worktree carries its own copies and a case
 # configures the stubs of the checkout it runs the driver from.
 #
-# Cases for issue #33 carry its `#33 exp-<nnn>` token in the comment above them.
+# Cases for issue #33 carry its `#33 exp-<nnn>` token in the comment above them,
+# and cases for issue #40 its `#40 exp-<nnn>` token.
 
 set -euo pipefail
 
 script_dir="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -P "${script_dir}/.." && pwd)"
-readonly SCRIPT_UNDER_TEST="${repo_root}/scripts/release.sh"
+readonly SCRIPT_UNDER_TEST="${repo_root}/scripts/prepare-release.sh"
 readonly COMMON_LIB="${repo_root}/scripts/lib/check-common.sh"
 readonly CONTEXT_LIB="${repo_root}/scripts/lib/repo-context.sh"
 readonly RELEASE_LIB="${repo_root}/scripts/lib/release-context.sh"
@@ -321,8 +323,8 @@ make_fixture() {
   mkdir -p "${root}/scripts/lib" "${root}/${APP_ID}" \
     "${root}/$(vendor_rel_path "$PREVIOUS_VERSION")" "${root}/fake-bin" "${root}/.stub"
 
-  cp "$SCRIPT_UNDER_TEST" "${root}/scripts/release.sh"
-  chmod +x "${root}/scripts/release.sh"
+  cp "$SCRIPT_UNDER_TEST" "${root}/scripts/prepare-release.sh"
+  chmod +x "${root}/scripts/prepare-release.sh"
   local gate=""
   for gate in "${RELEASE_GATES[@]}"; do
     cp "${repo_root}/scripts/${gate}.sh" "${root}/scripts/${gate}.sh"
@@ -415,7 +417,7 @@ run_release() {
   shift 4
   local saved_path="$PATH"
   export PATH="${root}/fake-bin:${saved_path}"
-  assert_case "$desc" "$expected" "$substring" bash "${root}/scripts/release.sh" "$@"
+  assert_case "$desc" "$expected" "$substring" bash "${root}/scripts/prepare-release.sh" "$@"
   export PATH="$saved_path"
 }
 
@@ -446,7 +448,7 @@ snapshot() {
 
 before="$(snapshot)"
 driver_exit=0
-PATH="${root}/fake-bin:${PATH}" bash "${root}/scripts/release.sh" "$@" \
+PATH="${root}/fake-bin:${PATH}" bash "${root}/scripts/prepare-release.sh" "$@" \
   > "${root}/.stub/driver.out" 2>&1 || driver_exit=$?
 after="$(snapshot)"
 
@@ -471,7 +473,7 @@ root="$1"
 literal="$2"
 shift 2
 seen=""
-seen="$(PATH="${root}/fake-bin:${PATH}" bash "${root}/scripts/release.sh" "$@" 2>&1)" || true
+seen="$(PATH="${root}/fake-bin:${PATH}" bash "${root}/scripts/prepare-release.sh" "$@" 2>&1)" || true
 
 if [[ "$seen" == *"$literal"* ]]; then
   printf 'the driver echoed the matched credential back into its own output\n' >&2
@@ -497,7 +499,7 @@ capture_release() {
   shift
   local saved_path="$PATH"
   export PATH="${root}/fake-bin:${saved_path}"
-  bash "${root}/scripts/release.sh" "$@" > "${root}/.stub/driver.out" 2>&1 || true
+  bash "${root}/scripts/prepare-release.sh" "$@" > "${root}/.stub/driver.out" 2>&1 || true
   export PATH="$saved_path"
 }
 
@@ -624,7 +626,7 @@ refused_unfetched() {
 # here too. The header's usage line, the refusals and the digest refusal's
 # example are each asserted against it, which is what ties the header comment
 # to the usage line the driver actually builds.
-readonly EXPECTED_USAGE='usage: bash scripts/release.sh --repo <abs-path> --issue <N> X.Y.Z'
+readonly EXPECTED_USAGE='usage: bash scripts/prepare-release.sh --repo <abs-path> --issue <N> X.Y.Z'
 
 # ---------------------------------------------------------------------------
 # REPRO (#33). The driver switched the checkout it ran in onto the release
@@ -916,13 +918,13 @@ assert_case 'vendor: the main checkout keeps the previous version directory' 0 '
   test -d "${main}/$(vendor_rel_path "$PREVIOUS_VERSION")"
 
 # ---------------------------------------------------------------------------
-# THE DRIVER STOPS SHORT OF THE PUSH (DECISIONS.md entry 16). The push-time
-# gates fire when the driver is INVOKED and evaluate HEAD as it stands then —
-# the commit BEFORE the bump. A push from inside the driver would therefore
-# carry a SHA nothing had validated, so the driver commits and hands the push
-# back. These cases assert that against real artefacts: the bare remote
-# beside the fixture, the fixture's own git history, and the stub's log of
-# every `gh pr create` it was asked for.
+# THE DRIVER STOPS SHORT OF THE PUSH (DECISIONS.md entry 16). No push-time
+# gate fires on the driver's invocation, and the bump does not exist until the
+# driver commits it, so a push from inside the driver would carry a SHA no gate
+# had seen. The driver commits and hands the push back. These cases assert
+# that against real artefacts: the bare remote beside the fixture, the
+# fixture's own git history, and the stub's log of every `gh pr create` it was
+# asked for. The NO PUSH section below pins the push half on a run of its own.
 # ---------------------------------------------------------------------------
 # #33 exp-004
 assert_case 'stop-short: the driver pushed nothing to the remote' 1 '' \
@@ -940,6 +942,104 @@ run_release 'stop-short: the run says nothing has been pushed' 0 'NOTHING has be
 
 run_release 'hand-off: the run prints the push command the operator runs next' \
   0 'push --set-upstream' "$wt" --repo "$wt" --issue "$ISSUE" "$TARGET_VERSION"
+
+# ---------------------------------------------------------------------------
+# NO PUSH, OBSERVED RATHER THAN READ (DECISIONS.md entry 20). The driver's name
+# keeps it outside the basename the codespace reserves for release drivers
+# that push, so no codespace gate fires on its invocation, and a push added
+# inside it would reach the remote with no gate in front of it. Two
+# observations of one full successful run pin that it pushes nothing:
+#
+#   - the bare remote's COMPLETE ref listing, every ref and not only the
+#     release branch, is byte-identical before and after the run. That catches
+#     a push to the remote however it is spelled, including one that does not
+#     go through the `git` on PATH.
+#   - the worktree's fake-bin carries a `git` wrapper that hands every
+#     invocation to the real git except one with an argument equal to `push`,
+#     which it records under .stub/ and refuses. That catches an attempted
+#     push through the `git` on PATH, to any remote, including one that fails.
+#
+# The wrapper follows the old-git wrapper above: the real git is resolved
+# once, when the wrapper is written, and exec'd. A control at the end pushes
+# through the same PATH by hand, so the empty log is shown to come from a
+# wrapper that was live rather than from one the driver never reached.
+# ---------------------------------------------------------------------------
+# #40 exp-003 and exp-004
+wt="$(make_release_fixture no_push)"
+main="$(main_checkout_of "$wt")"
+real_git="$(command -v git)"
+cat > "${wt}/fake-bin/git" <<PUSHGUARD
+#!/usr/bin/env bash
+# A git that refuses to push: any invocation with an argument equal to 'push'
+# is recorded in the checkout's .stub/push.log and exits non-zero. Every other
+# invocation is the real git's.
+set -euo pipefail
+stub_dir="\$(cd -P "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+stub="\$(cd -P "\${stub_dir}/.." && pwd)/.stub"
+for argument in "\$@"; do
+  if [[ "\$argument" == 'push' ]]; then
+    printf 'git %s\n' "\$*" >> "\${stub}/push.log"
+    printf 'git wrapper: refusing a push\n' >&2
+    exit 64
+  fi
+done
+exec '${real_git}' "\$@"
+PUSHGUARD
+chmod +x "${wt}/fake-bin/git"
+: > "${wt}/.stub/push.log"
+
+# remote_refs <bare remote> — every ref the remote holds, in for-each-ref's
+# default format: object name, type and full ref name, one per line.
+remote_refs() {
+  git -C "$1" for-each-ref
+}
+
+# same_bytes <before> <after> — exit 0 when the two files are byte-identical,
+# printing both when they are not.
+same_bytes() {
+  if cmp -s "$1" "$2"; then
+    printf 'byte-identical\n'
+    return 0
+  fi
+  printf 'before:\n%s\nafter:\n%s\n' "$(cat "$1")" "$(cat "$2")"
+  return 1
+}
+
+# push_log_lines <log> — the number of push attempts the wrapper recorded.
+push_log_lines() {
+  printf 'push attempts: %s\n' "$(grep -c '' "$1" || true)"
+}
+
+remote_refs "${main}.git" > "${scratch}/no-push-refs-before"
+# Two identical empty listings would compare equal and pass, so the listing
+# the comparison starts from is required to hold the remote's main first.
+assert_case 'no push: the remote ref listing is captured, not empty' \
+  0 'refs/heads/main' cat "${scratch}/no-push-refs-before"
+
+run_release 'no push: a full run succeeds' 0 'release: done' \
+  "$wt" --repo "$wt" --issue "$ISSUE" "$TARGET_VERSION"
+assert_case 'no push: the bump is committed on the release branch' \
+  0 "chore(release): pin miner-fleet ${TARGET_VERSION}" \
+  git -C "$wt" log -1 --format=%s "refs/heads/${RELEASE_BRANCH}"
+
+remote_refs "${main}.git" > "${scratch}/no-push-refs-after"
+assert_case 'no push: every ref on the remote is byte-identical after the run' \
+  0 'byte-identical' same_bytes "${scratch}/no-push-refs-before" "${scratch}/no-push-refs-after"
+assert_case 'no push: the run made no push attempt through git' \
+  0 'push attempts: 0' push_log_lines "${wt}/.stub/push.log"
+
+# The control. The same PATH the driver ran with, and a real push of the
+# release branch: the wrapper refuses it, logs it, and the remote is unchanged.
+saved_path="$PATH"
+export PATH="${wt}/fake-bin:${saved_path}"
+assert_case 'no push: control — a push through the same PATH is refused' \
+  64 'refusing a push' git -C "$wt" push origin "$RELEASE_BRANCH"
+export PATH="$saved_path"
+assert_case 'no push: control — the refused push is recorded' \
+  0 'push attempts: 1' push_log_lines "${wt}/.stub/push.log"
+remote_refs "${main}.git" > "${scratch}/no-push-refs-control"
+assert_case 'no push: control — the remote is unchanged by the refused push' \
+  0 'byte-identical' same_bytes "${scratch}/no-push-refs-before" "${scratch}/no-push-refs-control"
 
 # ---------------------------------------------------------------------------
 # RESUMABLE, OFF REAL ARTEFACTS. A second run for the same version in the same

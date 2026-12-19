@@ -4,14 +4,14 @@
 # and the one function that looks for them.
 #
 # WHY THIS EXISTS. This repo is PUBLIC and its history is permanent. The repo it
-# copies operator-facing text FROM is private. `scripts/release.sh` fetches two
-# human-authored artefacts from that private repo — the GitHub Release body and
-# `deploy/contract.json`, whose `documentation.*` fields are free prose — and
-# commits both here. Before this file the only content checks on either artefact
-# were the three markdown refusals and the folded-scalar emitter check, and the
-# contract was copied in with no content check at all: a credential pasted into
-# a Release body upstream would have become permanently public here with nothing
-# in its way.
+# copies operator-facing text FROM is private. `scripts/prepare-release.sh`
+# fetches two human-authored artefacts from that private repo — the GitHub
+# Release body and `deploy/contract.json`, whose `documentation.*` fields are
+# free prose — and commits both here. Before this file the only content checks
+# on either artefact were the three markdown refusals and the folded-scalar
+# emitter check, and the contract was copied in with no content check at all: a
+# credential pasted into a Release body upstream would have become permanently
+# public here with nothing in its way.
 #
 # WHY A CATEGORY NAME AND NEVER THE MATCH. A refusal that echoed the matched
 # text would disclose the credential a second time — into the operator's

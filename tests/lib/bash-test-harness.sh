@@ -64,7 +64,8 @@ export GIT_CONFIG_NOSYSTEM=1
 # digests name no image. A suite spelled with a real release would be coupled to
 # the release history. The pre-commit dangling-reference check would then read
 # a scratch path such as `v<outgoing>/release-notes.txt` as a reference to the
-# file scripts/release.sh deletes, and refuse the release commit (issue #26).
+# file scripts/prepare-release.sh deletes, and refuse the release commit
+# (issue #26).
 #
 # `export` marks them as read beyond this file, by the suites that source it.
 # That is the convention scripts/lib/repo-context.sh states for its own

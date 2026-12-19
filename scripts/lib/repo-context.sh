@@ -107,8 +107,8 @@ export VENDOR_NOTES_NAME="release-notes.txt"
 # driver; this is THIS repo's naming of a directory in its own tree. They
 # coincide today and are free to stop coinciding, so the driver's
 # `gh release view v${version}` and `?ref=v${version}` are deliberately NOT
-# routed through here, and tests/test-release.sh's fail-closed `gh` stub pins
-# that separation by refusing any other tag.
+# routed through here, and tests/test-prepare-release.sh's fail-closed `gh` stub
+# pins that separation by refusing any other tag.
 vendor_dir_name() {
   printf 'v%s' "$1"
 }

@@ -3,12 +3,13 @@
 # Regression suite: the commit a release bump makes passes this repo's own
 # pre-commit hook (issue #26).
 #
-# scripts/release.sh deletes the vendored directory of the outgoing version and
-# writes the directory of the incoming one. The pre-commit dangling-reference
-# step (scripts/check-dangling-refs.sh, run by .githooks/pre-commit) then
-# searches the tracked tree for each deleted file's shortest unique path suffix
-# as a literal string. Any tracked file spelling that suffix refuses the release
-# commit, so the bump cannot land without bypassing the hook.
+# scripts/prepare-release.sh deletes the vendored directory of the outgoing
+# version and writes the directory of the incoming one. The pre-commit
+# dangling-reference step (scripts/check-dangling-refs.sh, run by
+# .githooks/pre-commit) then searches the tracked tree for each deleted file's
+# shortest unique path suffix as a literal string. Any tracked file spelling
+# that suffix refuses the release commit, so the bump cannot land without
+# bypassing the hook.
 #
 # The suite is behavioural, not a source grep. It copies this repo's TRACKED
 # files, as they stand in the working tree, into a fresh fixture git repo, makes
@@ -168,11 +169,11 @@ next_version="$(next_minor_version "$current_version")"
 current_rel="$(vendor_rel_path "$current_version")"
 next_rel="$(vendor_rel_path "$next_version")"
 
-# The tree scripts/release.sh leaves for the release commit: the outgoing
-# vendored directory deleted, the incoming one written with both artefacts.
-# The manifest and compose rewrites are left out: the dangling-reference step
-# is driven by what the commit deletes, and the hook's other steps look only at
-# staged agent files, settings inputs and env files.
+# The tree scripts/prepare-release.sh leaves for the release commit: the
+# outgoing vendored directory deleted, the incoming one written with both
+# artefacts. The manifest and compose rewrites are left out: the
+# dangling-reference step is driven by what the commit deletes, and the hook's
+# other steps look only at staged agent files, settings inputs and env files.
 git -C "$store" checkout --quiet -b "release-${next_version}"
 git -C "$store" rm --quiet -r "$current_rel"
 mkdir -p "${store}/${next_rel}"

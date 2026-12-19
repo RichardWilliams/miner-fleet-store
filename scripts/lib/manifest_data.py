@@ -1,7 +1,7 @@
 """Read and write the data files a store release bump touches.
 
 Invoked as `python3 scripts/lib/manifest_data.py <op> ...` by the release
-driver (`scripts/release.sh`) and by both new gates
+driver (`scripts/prepare-release.sh`) and by both new gates
 (`scripts/check-release-notes-drift.sh`, `scripts/check-deploy-contract.sh`).
 It is a module, not an executable: mode 644, no shebang, never `./`-run.
 

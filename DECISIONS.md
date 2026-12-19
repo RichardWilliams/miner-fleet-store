@@ -39,6 +39,16 @@ own worktree and took branch creation out of the driver. That PR also amended
 entry 16's statement where it named the release branch; the rest of entry 16
 is unchanged.
 
+Entry 20 is appended by the PR closing `#40`, which renamed the release driver
+from `scripts/release.sh` to `scripts/prepare-release.sh`, because the codespace
+reserves the basename `release.sh` for release drivers that push. That PR also
+amended entry 16 and entry 19 where they named the driver. In entry 16 it
+superseded the paragraph that rejected the rename, keeping the account of what
+happened before it, and restated the reason `--repo` is kept now that no push
+gate reads it. Every other path in an earlier entry that named the driver was
+updated to its new name; the paragraph above that records `#11` adding it keeps
+the name it was added under.
+
 ---
 
 ## 1. Store id `pipfox`, app id `pipfox-miner-fleet`, app directory name equal to the app id, compose service named `server`
@@ -406,7 +416,7 @@ decisions, never the reason to keep one.
 
 **Statement.** `pipfox-miner-fleet/umbrel-app.yml`'s `releaseNotes` is a copy of
 the `RichardWilliams/miner-fleet` GitHub Release body for the version being
-pinned. It is fetched by `scripts/release.sh`, vendored at
+pinned. It is fetched by `scripts/prepare-release.sh`, vendored at
 `upstream/vX.Y.Z/release-notes.txt`, and written into the manifest from that
 file. It is never composed here, never edited here, and never partially
 rewritten here. A missing Release, an empty body, or a `gh` failure stops the
@@ -437,8 +447,8 @@ this entry names its new location before any listing text is written by hand.
 **Statement.** The release-notes text carries no markdown syntax: no `**`, no
 `[text](url)` links, and no line beginning with `#`. URLs are spelled out in
 prose and lists are written as literal indented `  - ` lines.
-`scripts/release.sh` refuses a body containing any of the three, naming the
-reason, rather than writing it into the manifest.
+`scripts/prepare-release.sh` refuses a body containing any of the three, naming
+the reason, rather than writing it into the manifest.
 
 **Why.** This is a verified property of umbrelOS, not a style preference.
 `getumbrel/umbrel`'s `packages/ui/src/components/markdown.tsx` short-circuits
@@ -518,9 +528,10 @@ its own. Generation is worth reconsidering at that point and not before.
 ## 13. Both networked gates read artefacts vendored at bump time, at the repo root
 
 **Statement.** The two facts the new gates check — the upstream Release body and
-the upstream deployment contract — are fetched ONCE, by `scripts/release.sh`, on
-the machine cutting the release, and committed to this repo under
-`upstream/vX.Y.Z/release-notes.txt` and `upstream/vX.Y.Z/contract.json`. Both
+the upstream deployment contract — are fetched ONCE, by
+`scripts/prepare-release.sh`, on the machine cutting the release, and committed
+to this repo under `upstream/vX.Y.Z/release-notes.txt` and
+`upstream/vX.Y.Z/contract.json`. Both
 push-time gates are then purely textual comparisons against those committed
 copies: no `gh`, no `docker`, no network call, at gate time, ever. This is ONE
 policy covering BOTH gates, not two independent answers to the same question.
@@ -533,9 +544,9 @@ The directory name encodes the version, and the drift gate requires EXACTLY ONE
 directory under `upstream/` whose name matches the manifest's own `version`.
 That is the staleness guard, and it is what makes "fetched at the pinned tag,
 never at main" mechanically checkable with no network at all:
-`scripts/release.sh` removes the previous version's directory when it writes the
-new one, so a bump that forgot to re-vendor, or a stale copy left beside a
-current one, fails the gates closed.
+`scripts/prepare-release.sh` removes the previous version's directory when it
+writes the new one, so a bump that forgot to re-vendor, or a stale copy left
+beside a current one, fails the gates closed.
 
 **Why.** `scripts/check-version-drift.sh`'s header already states this repo's
 convention: a push-time gate stays purely textual so it never fails on an
@@ -625,9 +636,9 @@ together with the one function that looks for them.
 
 Two consumers share that one declaration:
 
-- `scripts/release.sh` checks both fetched artefacts — the Release body and the
-  deployment contract — while they are still staged, before a byte is written,
-  so a refusal leaves the working tree exactly as it was.
+- `scripts/prepare-release.sh` checks both fetched artefacts — the Release body
+  and the deployment contract — while they are still staged, before a byte is
+  written, so a refusal leaves the working tree exactly as it was.
 - `scripts/check-secret-leak.sh` checks the files a release bump writes (the app
   manifest, the compose file, and everything vendored under `upstream/`) at push
   time, as a `.local-ci.yml` step.
@@ -635,11 +646,11 @@ Two consumers share that one declaration:
 Every refusal names the CATEGORY and never the matched text.
 
 Both halves of that are tested on both consumers, so this entry records a
-checked property rather than a promise. `tests/test-release.sh` plants a known
-credential-shaped value in each fetched artefact and greps the driver's whole
-failure output for it, and separately snapshots the tree before and after every
-refusal to hold the untouched-tree half; `tests/test-check-secret-leak.sh` does
-the echo half for the push-time gate.
+checked property rather than a promise. `tests/test-prepare-release.sh` plants a
+known credential-shaped value in each fetched artefact and greps the driver's
+whole failure output for it, and separately snapshots the tree before and after
+every refusal to hold the untouched-tree half; `tests/test-check-secret-leak.sh`
+does the echo half for the push-time gate.
 
 Private-range and loopback IP literals are deliberately NOT refused.
 
@@ -686,12 +697,12 @@ removal.
 
 ## 16. The release driver prepares and commits the bump; the operator pushes it
 
-**Statement.** `scripts/release.sh` resolves the digest, fetches and vendors both
-upstream artefacts, rewrites the manifest and the compose, re-runs every gate in
-`RELEASE_GATES` against what it wrote, commits the result on the release branch
-its worktree is already on — a branch the driver neither creates nor switches
-to, named by `release_branch_name` (entry 19) — and STOPS. It does not run
-`git push` and it does not run
+**Statement.** `scripts/prepare-release.sh` resolves the digest, fetches and
+vendors both upstream artefacts, rewrites the manifest and the compose, re-runs
+every gate in `RELEASE_GATES` against what it wrote, commits the result on the
+release branch its worktree is already on — a branch the driver neither creates
+nor switches to, named by `release_branch_name` (entry 19) — and STOPS. It does
+not run `git push` and it does not run
 `gh pr create`. It ends by printing the exact push command and, when no PR is
 open for the branch yet, the exact `gh pr create` command with the body composed
 from the run that just happened. The operator runs both. DEPLOY.md § 3 documents
@@ -699,9 +710,11 @@ the procedure in that shape.
 
 **Why.** A push issued from inside the driver carries a commit that nothing has
 validated at its own SHA. The push-time gates are PreToolUse gates: they fire
-when a command is INVOKED, and they evaluate HEAD as it stands at that moment. On
-a release-driver invocation they therefore evaluate the commit that was HEAD
-BEFORE the bump — and the driver then creates a NEW commit and pushes that one.
+when a command is INVOKED, and they evaluate HEAD as it stands at that moment. A
+push buried inside the driver is not a command they see. At most they see the
+driver's own invocation, before the bump exists, and since entry 20 no push
+gate fires on that invocation at all. A NEW commit made and pushed from inside
+the driver would therefore reach the remote with no gate having evaluated it.
 No local-CI marker covers it, no in-container run has seen it, and of the
 steps in `.local-ci.yml` only the gates in `RELEASE_GATES` have run
 against it, none of them a test suite. Handing the push back puts the commit
@@ -730,36 +743,49 @@ that cannot reach the codespace helper owning it — the duplicate-derivation le
 push-time gate evaluating the pre-commit state, so it would not fix the thing it
 was built for.
 
-**The gate classification, and how the driver satisfies it.** The codespace
-estate classifies any `*/release.sh` invocation as a push obligation (its
-cs#1790 decision), because the two drivers that motivated that rule push from
-inside themselves. This one does not, but an agent-run invocation is gated all
-the same: the gates read the command's target from its own `--repo <abs-path>`
-argument, block a command that names none (codespace INVARIANTS.md
-§ Gate-context from arguments), and require the local-CI marker for the
-checkout's HEAD. cs#1790's revisit clause offers two resolutions for a driver
+**The gate classification, how the driver satisfied it, and why it left it.**
+The codespace estate classifies any `*/release.sh` invocation as a push
+obligation (its cs#1790 decision), because the two drivers that motivated that
+rule push from inside themselves. This one did not, but while it carried that
+name an agent-run invocation was gated all the same: the gates read the
+command's target from its own `--repo <abs-path>` argument, blocked a command
+that named none (codespace INVARIANTS.md § Gate-context from arguments), and
+required the local-CI marker for the checkout's HEAD. cs#1790's revisit clause
+offers two resolutions for a driver
 that pushes nothing: accept the block, or rename the script. This entry first
 accepted the block, on the ground that it carried its own resolution message.
 That ground was false for this driver. The resolution the block names is
 `--repo`, and the driver's one-argument check refused it, so no Claude session
 could run the release procedure without a bypass (`#25`).
 
-The driver now satisfies the gate instead. It takes a REQUIRED `--repo
+The driver then satisfied the gate instead. It took a REQUIRED `--repo
 <abs-path>`, the resolution miner-fleet DECISIONS.md entry 18 finding 3 adopted
-for its own release driver (cs#1611, cs#1618). The marker is produced the
-ordinary way before the driver is invoked, so no bypass is involved. The rename
-stays rejected: it would take the driver out of the gates' view rather than
-satisfy them, and it would cost every reference to the script in this repo's
-docs, tests and CI step set.
+for its own release driver (cs#1611, cs#1618). The marker was produced the
+ordinary way before the driver was invoked, so no bypass was involved. This
+entry rejected the rename at that point, on the ground that it would take the
+driver out of the gates' view rather than satisfy them.
+
+That rejection is superseded by entry 20, and the ground it stood on no longer
+holds. Since entry 19 the release branch closes an issue, so the codespace
+reviewer gate (cs#1727) also fired on the invocation and asked for reviewer
+markers on a diff the driver had not yet made. Those cannot be honestly
+produced, so the gate could no longer be satisfied, only bypassed. A driver
+that does not push owes the push gates nothing at its own invocation: every
+gate still evaluates the bump at the operator's `git -C <worktree> push`, which
+is the commit actually being published. The cost the rejection named — every
+reference to the script in this repo's docs, tests and CI step set — was paid
+by the PR that renamed it (`#40`).
 
 `--repo` carries no authority of its own. The driver's repo root stays derived
 from the driver's own `BASH_SOURCE`, and `--repo` is only asserted against that
 root after both are resolved with `cd -P`. A later change keeps all three
-properties. The flag stays required, so the operator's command and a Claude
-session's are the same command. It stays asserted, because an unasserted flag
-could name one checkout to the gates while the driver wrote to another. And the
-root stays derived from `BASH_SOURCE`, because a driver that took its root from
-the flag would run one checkout's code against another checkout's tree.
+properties. No push gate reads the flag since entry 20; these properties are
+what it is kept for. The flag stays required, so the operator's command and a
+Claude session's are the same command. It stays asserted, because an
+unasserted flag could name one checkout in the command while the driver wrote
+to another. And the root stays derived from `BASH_SOURCE`, because a driver
+that took its root from the flag would run one checkout's code against another
+checkout's tree.
 
 **Revisit if.** The push-time gates gain a way to evaluate a commit created
 DURING the invocation that triggered them — the driver could then push what it
@@ -767,7 +793,9 @@ had just made and still be gated on it, and exp-108 could be delivered as
 written. Or this repo's release stops being a two-file bump verified by a handful
 of gates and grows a sequence long enough that handing the operator two commands
 costs more than it buys; the answer then is a gated push step of the driver's
-own, not a push buried inside the step that creates the commit.
+own, not a push buried inside the step that creates the commit. Either way a
+driver that pushes takes the reserved name back, and entry 20 says what that
+costs.
 
 ---
 
@@ -846,7 +874,7 @@ another digest that names no image. One suite, `tests/test-release-commit.sh`,
 exists to act on the real release history: it reads the current version from
 the tree at run time, derives the next one, and spells neither.
 
-**Why.** `scripts/release.sh` deletes the outgoing release's vendored
+**Why.** `scripts/prepare-release.sh` deletes the outgoing release's vendored
 directory. The pre-commit dangling-reference check then searches the tracked
 tree for each deleted file's shortest unique path suffix, as a literal string.
 That check is a canonical codespace file, and the search is correct for real
@@ -882,12 +910,12 @@ declaration would still keep the suites from drifting apart.
 ## 19. A release is cut in its own worktree, on a branch that carries its tracking issue, and the driver never moves a branch
 
 **Statement.** A store release is cut in a linked worktree, created on the
-release branch BEFORE `scripts/release.sh` runs, and the driver runs from inside
-that worktree. The driver contains no invocation that creates, deletes or
-switches a branch or a worktree. Before it fetches or writes anything it refuses
-two checkouts: the repo's main checkout, whose git dir is the common git dir,
-and any checkout whose branch is not the release branch derived from its
-`--issue` and version. The release branch's name is derived ONCE, by
+release branch BEFORE `scripts/prepare-release.sh` runs, and the driver runs
+from inside that worktree. The driver contains no invocation that creates,
+deletes or switches a branch or a worktree. Before it fetches or writes anything
+it refuses two checkouts: the repo's main checkout, whose git dir is the common
+git dir, and any checkout whose branch is not the release branch derived from
+its `--issue` and version. The release branch's name is derived ONCE, by
 `release_branch_name` in `scripts/lib/release-context.sh`, and it carries the
 release's tracking issue number (`--issue`, a required positive integer). The
 driver's branch check, its hand-off and the test suite all read it from that one
@@ -961,3 +989,72 @@ a step the operator runs.
 issue number. Or this repo's releases stop having a tracking issue each. Or the
 codespace gates stop taking the branch from a stamp, so a checkout that changes
 branch no longer splits them.
+
+---
+
+## 20. A release driver that does not push is never named `release.sh`; this repo's is `scripts/prepare-release.sh`
+
+**Statement.** This repo's release driver is `scripts/prepare-release.sh`. It
+was `scripts/release.sh` until the PR closing `#40`. The basename `release.sh`
+is reserved, across the codespace estate, for release drivers that push:
+codespace cs#1790 classifies any `*/release.sh` in command position as a push
+obligation, and the operator's ruling on RichardWilliams/codespace#2136
+(option 3) keeps that classification and reserves the name. A release driver in
+this repo that does not push is therefore never named `release.sh`. The driver
+never gains a push under a name outside that basename. Two behavioural cases in
+the driver's test suite pin that: a full successful run leaves the complete ref
+listing of the fixture's bare remote byte-identical, and a `git` wrapper on the
+fixture's PATH records and refuses any invocation carrying a `push` argument,
+and its log is empty after that run.
+
+**Why.** Under the old name the driver's invocation was a push obligation, so
+every codespace push gate fired on it; entry 16 records how `--repo` and the
+local-CI marker satisfied them. Entry 19 then put the release on a branch that
+closes its tracking issue, and from that point the codespace reviewer gate
+(cs#1727) fired on the invocation too. It asked for reviewer markers at a HEAD
+whose diff against the default branch was empty, because the commit the
+reviewers would review is the one the driver had not yet made. Those markers
+cannot be honestly produced, so the 0.8.0 bump (`#39`) could not be cut without
+a bypass. cs#1790's own revisit clause names two resolutions for a tracked
+`release.sh` that does not push: accept the block, or rename the script.
+Accepting a block that can only be bypassed is not a resolution, so the script
+is renamed. Nothing goes ungated by it: the driver pushes nothing, and every
+gate evaluates the bump at the operator's `git -C <worktree> push`, which is
+the commit actually being published.
+
+**What keeps the rename safe.** Outside the reserved name, no codespace gate
+fires on the driver's invocation. A push added inside it would reach the remote
+with no gate in front of it at all — the buried-push class (cs#1618) that
+cs#1790 exists to close. So the guard is behavioural, and it lives in this repo
+and runs on every local-CI and CI run. The two cases observe what the driver
+does rather than grepping its source for the word, which a reworded or indirect
+push would pass. They cover each other's gap: the ref comparison catches a push
+to the fixture's remote however it is spelled, including one that bypasses
+`PATH`, and the wrapper catches an attempted push through the `git` on `PATH`
+to any remote, including one that fails.
+
+**The converse.** A driver that came to push would take the reserved name back,
+and cs#1790's classification with it. It would then meet the constraint
+codespace#2136 adds to cs#1790: a pushing release driver must not run on a
+branch that closes an issue, because the reviewer gate would fire before the
+driver had committed anything. That conflicts with entry 19, whose release
+branch closes its tracking issue. A pushing driver is therefore not a rename
+away; it reopens entry 19 as well.
+
+**`--repo` is kept, unchanged.** It stays required and asserted (entry 16). No
+push gate reads it now. It is kept because the operator's command and a Claude
+session's command stay one command, and because its assertion against the
+driver's `BASH_SOURCE`-derived root means it can never point the driver at
+another checkout. Dropping it would change the invocation contract, every
+driver test case and DEPLOY.md's procedure, which is not part of a rename.
+
+**How to apply.** A script in this repo that prepares a release without pushing
+it takes a name whose basename is not `release.sh`. The driver contains no
+push. The two no-push cases stay in the driver's suite, and a change that makes
+either fail does not land. A driver that is to push is not added under any name
+until entry 19 and this entry are amended for it.
+
+**Revisit if.** cs#1790's classifier stops keying on the basename `release.sh` —
+for example, it comes to read a declaration of whether a driver pushes. The name
+then no longer carries the contract, and this entry's reservation has nothing
+to follow.

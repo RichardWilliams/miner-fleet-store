@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Tests for scripts/check-release-notes-drift.sh and for the folded-scalar
-# round-trip it shares with scripts/release.sh.
+# round-trip it shares with scripts/prepare-release.sh.
 #
 # Every case builds its own miniature repo under the harness scratch dir — the
 # gate script, the libraries it sources, an app manifest and a vendored upstream
@@ -34,13 +34,13 @@ for required in "$SCRIPT_UNDER_TEST" "$COMMON_LIB" "$CONTEXT_LIB" "$RELEASE_LIB"
 done
 
 # The app id, the vendored-artefact directory and the releaseNotes block indent
-# come from the one place that declares them, exactly as tests/test-release.sh
-# already does. The indent is read rather than retyped for single-source-of-truth
-# reasons only, and NOT as a guard against a stale value: a folded scalar's block
-# indent is taken from its own content and stripped on parse, so every assertion
-# below yields the same string at any indent >= 1 and a retyped literal here
-# would mask nothing. scripts/lib/repo-context.sh states that in full beside the
-# declaration.
+# come from the one place that declares them, exactly as
+# tests/test-prepare-release.sh already does. The indent is read rather than
+# retyped for single-source-of-truth reasons only, and NOT as a guard against a
+# stale value: a folded scalar's block indent is taken from its own content and
+# stripped on parse, so every assertion below yields the same string at any
+# indent >= 1 and a retyped literal here would mask nothing.
+# scripts/lib/repo-context.sh states that in full beside the declaration.
 # shellcheck source=SCRIPTDIR/../scripts/lib/repo-context.sh
 source "$CONTEXT_LIB"
 
@@ -198,9 +198,9 @@ One setup step: create "config.env" and set MINER_FLEET_SUBNETS=10.0.0.0/24.
 # the first line would read the line before position 0 — the LAST line — and
 # size the run against an unrelated neighbour. The observed result was a leading
 # blank line silently becoming two, in a value copied verbatim from upstream and
-# never authored here. Both this gate and scripts/release.sh call the same
-# emitter, so nothing downstream would have caught it: the comparison would have
-# been wrong against equally wrong and passed.
+# never authored here. Both this gate and scripts/prepare-release.sh call the
+# same emitter, so nothing downstream would have caught it: the comparison would
+# have been wrong against equally wrong and passed.
 refused_body_case 'emitter: a blank first line is refused, not silently doubled' \
   "
 Miner Fleet ${FIXTURE_VERSION}
@@ -262,7 +262,7 @@ run_case 'drift: the failure names the upstream value too' 1 "$root" 'Something 
 # failure, so it must be one the driver accepts: the driver requires --repo and
 # --issue. #33 exp-010
 run_case 'drift: the re-run instruction carries the required --repo and --issue' 1 "$root" \
-  "re-run bash scripts/release.sh --repo <abs-path> --issue <N> ${FIXTURE_VERSION}"
+  "re-run bash scripts/prepare-release.sh --repo <abs-path> --issue <N> ${FIXTURE_VERSION}"
 
 # A body that differs only in a paragraph BREAK is still drift. Folding
 # collapses whitespace, so a gate that normalised too eagerly would pass this.
@@ -363,7 +363,7 @@ write_vendored_body "$root" "$(vendor_dir_name "$FIXTURE_OTHER_VERSION")" "$BASE
 run_case 'fail-closed: a vendored directory naming another version fails' 1 "$root" "but the manifest pins ${FIXTURE_VERSION}"
 # #33 exp-010
 run_case 'fail-closed: the stale-directory re-run instruction carries --repo and --issue' 1 "$root" \
-  "re-run bash scripts/release.sh --repo <abs-path> --issue <N> ${FIXTURE_VERSION}"
+  "re-run bash scripts/prepare-release.sh --repo <abs-path> --issue <N> ${FIXTURE_VERSION}"
 
 # The vendored root directory is gone entirely.
 root="$(make_fixture no_vendor_root)"
