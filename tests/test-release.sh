@@ -498,6 +498,70 @@ refused_untouched() {
 readonly EXPECTED_USAGE='usage: bash scripts/release.sh --repo <abs-path> X.Y.Z'
 
 # ---------------------------------------------------------------------------
+# REPRO (#33). The driver switched the checkout it ran in onto the release
+# branch it created, so a run from the main checkout left it off `main`, and a
+# run from a release worktree created and switched to a branch of its own. Both
+# cases use today's invocation form, so they fail on the branch move itself
+# rather than on an argument the driver does not recognise.
+# ---------------------------------------------------------------------------
+
+# checked_out_is <checkout> <branch> — exit 0 when <checkout> has <branch> checked out.
+checked_out_is() {
+  local actual=""
+  actual="$(git -C "$1" rev-parse --abbrev-ref HEAD)"
+  printf 'checked out: [%s]\n' "$actual"
+  [[ "$actual" == "$2" ]]
+}
+
+# head_is <checkout> <sha> — exit 0 when <checkout>'s HEAD is <sha>.
+head_is() {
+  local actual=""
+  actual="$(git -C "$1" rev-parse HEAD)"
+  printf 'HEAD: %s\n' "$actual"
+  [[ "$actual" == "$2" ]]
+}
+
+# local_branches <checkout> — every refs/heads entry, comma-separated, sorted.
+local_branches() {
+  git -C "$1" for-each-ref --sort=refname --format='%(refname)' refs/heads \
+    | sed -n 'H; ${x; s/^\n//; s/\n/, /g; p;}'
+}
+
+# local_branches_are <checkout> <expected> — exit 0 when the set of local
+# branches is exactly <expected>, as local_branches spells it.
+local_branches_are() {
+  local actual=""
+  actual="$(local_branches "$1")"
+  if [[ "$actual" == "$2" ]]; then
+    printf 'local branches unchanged: %s\n' "$actual"
+    return 0
+  fi
+  printf 'local branches changed.\nexpected: %s\nactual:   %s\n' "$2" "$actual"
+  return 1
+}
+
+root="$(make_fixture repro_main_checkout)"
+fixture_commit="$(git -C "$root" rev-parse HEAD)"
+capture_release "$root" --repo "$root" "$TARGET_VERSION"
+assert_case 'repro: a run from the main checkout leaves it on main at its starting commit' \
+  0 'checked out: [main]' checked_out_is "$root" main
+assert_case 'repro: a run from the main checkout leaves it on main at its starting commit (HEAD)' \
+  0 '' head_is "$root" "$fixture_commit"
+
+root="$(make_fixture repro_release_worktree)"
+repro_branch="chore-1-release-${TARGET_VERSION//./-}"
+git -C "$root" push --quiet origin main
+git -C "$root" fetch --quiet origin
+git -C "$root" worktree add --quiet -b "$repro_branch" "${root}/.worktrees/${repro_branch}" origin/main
+repro_wt="${root}/.worktrees/${repro_branch}"
+branches_before="$(local_branches "$root")"
+capture_release "$repro_wt" --repo "$repro_wt" "$TARGET_VERSION"
+assert_case 'repro: a run from a release worktree creates and switches no branch' \
+  0 "checked out: [${repro_branch}]" checked_out_is "$repro_wt" "$repro_branch"
+assert_case 'repro: a run from a release worktree creates and switches no branch (refs/heads)' \
+  0 'local branches unchanged' local_branches_are "$root" "$branches_before"
+
+# ---------------------------------------------------------------------------
 # --repo IS REQUIRED AND ASSERTED, NEVER TRUSTED. The driver derives its repo
 # root from its own BASH_SOURCE; --repo only has to resolve to that root
 # (DECISIONS.md entry 16). Every refusal fires before anything is written. The
