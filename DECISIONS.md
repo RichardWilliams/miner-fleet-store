@@ -34,6 +34,11 @@ commit at the pre-commit dangling-reference check. Entry 16's paragraph on the
 gate classification was rewritten by the PR closing `#25`, which made the
 driver's `--repo` required and asserted.
 
+Entry 19 is appended by the PR closing `#33`, which moved the release into its
+own worktree and took branch creation out of the driver. That PR also amended
+entry 16's statement where it named the release branch; the rest of entry 16
+is unchanged.
+
 ---
 
 ## 1. Store id `pipfox`, app id `pipfox-miner-fleet`, app directory name equal to the app id, compose service named `server`
@@ -683,8 +688,10 @@ removal.
 
 **Statement.** `scripts/release.sh` resolves the digest, fetches and vendors both
 upstream artefacts, rewrites the manifest and the compose, re-runs every gate in
-`RELEASE_GATES` against what it wrote, commits the result on branch
-`release-X.Y.Z` — and STOPS. It does not run `git push` and it does not run
+`RELEASE_GATES` against what it wrote, commits the result on the release branch
+its worktree is already on — a branch the driver neither creates nor switches
+to, named by `release_branch_name` (entry 19) — and STOPS. It does not run
+`git push` and it does not run
 `gh pr create`. It ends by printing the exact push command and, when no PR is
 open for the branch yet, the exact `gh pr create` command with the body composed
 from the run that just happened. The operator runs both. DEPLOY.md § 3 documents
@@ -869,3 +876,88 @@ touch it.
 dangling-reference check stops reading a literal path suffix as a reference: a
 fixture that names a real release would then block nothing, but the single
 declaration would still keep the suites from drifting apart.
+
+---
+
+## 19. A release is cut in its own worktree, on a branch that carries its tracking issue, and the driver never moves a branch
+
+**Statement.** A store release is cut in a linked worktree, created on the
+release branch BEFORE `scripts/release.sh` runs, and the driver runs from inside
+that worktree. The driver contains no invocation that creates, deletes or
+switches a branch or a worktree. Before it fetches or writes anything it refuses
+two checkouts: the repo's main checkout, whose git dir is the common git dir,
+and any checkout whose branch is not the release branch derived from its
+`--issue` and version. The release branch's name is derived ONCE, by
+`release_branch_name` in `scripts/lib/release-context.sh`, and it carries the
+release's tracking issue number (`--issue`, a required positive integer). The
+driver's branch check, its hand-off and the test suite all read it from that one
+function. This repo's tracked code never reads codespace state, such as the
+cs#1407 context stamp, and never calls a codespace script. Codespace scripts
+appear only in DEPLOY.md and in the text of the driver's refusal, as the step
+the operator runs.
+
+**Why the release left the main checkout.** The driver used to cut the release
+branch by switching the checkout it ran in, normally the main checkout, onto it.
+The codespace estate treats a managed repo's main checkout as read-only and
+stamped for its default branch, and its gates take the branch identity from
+that stamp rather than from the live checkout. During the 0.5.0 bump (PR #32,
+`#31`) the gates therefore disagreed about the branch: the local-CI producer and
+the push gate filed their markers under `main`, the pre-review scan wrote its
+marker under the release branch, and the reviewer-dispatch gate looked for a
+`main` marker and blocked the panel at a SHA that had a clean scan. The main
+checkout was also left off its default branch afterwards. The operator recovered
+by hand: they switched the main checkout back, created a worktree for the branch,
+stamped it, and dispatched the reviewers against it. That is the procedure this
+entry makes the only one. A worktree created by the codespace worktree creator
+records its own branch in its own stamp, so every gate keyed on (slug, branch,
+HEAD) agrees about a release worktree. The main checkout is refused outright,
+which is what keeps it on its default branch: the driver cannot run there.
+
+**Why the branch carries the issue number.** The codespace worktree creator
+refuses a branch that does not start with a conventional-commit type and an issue
+number, or that contains a `.` (cs#1012). The old name, `release-X.Y.Z`, fails
+that three ways. Keeping it would need the creator's branch-check bypass baked
+into the procedure, and a procedure must not depend on a bypass. Every release
+already has a tracking issue that its PR closes (`#26` for 0.4.0, `#31` for
+0.5.0), so the number costs nothing new. With `--issue` the hand-off can also
+print the PR title with `(#N)` and a body opening with `Closes #N`, which PR #32
+needed added by hand. The commit subject stays without the number, because the
+squash merge takes its subject from the PR title.
+
+**Why the driver refuses a branch rather than creating one.** A driver that
+switched to the derived branch, or created it, would bring back the property this
+entry removes: a run that moves the checkout under the gates. It would also need
+to know which base to branch from, which the worktree creator already decides
+from the remote. Refusing keeps the driver's root, the tree it writes and the
+branch it commits on in one checkout. That is entry 16's one-checkout property,
+because the driver's root is still derived from its own `BASH_SOURCE`, and
+`--repo` is still asserted against it.
+
+**Rejected alternatives.**
+
+- *The driver creates the worktree itself,* finding the codespace worktree
+  creator through the main checkout's context stamp. That would couple this
+  repo's tracked driver to a codespace file format. It would also break entry
+  16's one-checkout property, because the driver would run from the main
+  checkout and write into the worktree. Restoring the property would need an
+  extra guard whose only purpose is to repair that design.
+- *Keep `release-X.Y.Z`, and create the worktree with plain `git worktree add`
+  plus the codespace realign and stamp scripts.* That keeps the old name only by
+  repeating half of the worktree creator's sequence while skipping its bootstrap
+  and settings sync.
+
+**How to apply.** The release branch's name has exactly one declaration, and
+every code consumer reads it from there: the driver and the suites never spell
+it a second time. Operator documentation may show the name's shape, and names
+that declaration as its source. The driver never moves a branch. A new
+release step that needs a branch or a worktree belongs to the procedure step
+that runs before the driver, and never to the driver itself. (That step is
+currently the first step of DEPLOY.md § 3.) Any refusal the driver adds
+for its checkout fires before the first fetch, like the two above. This repo's
+tracked code reads no codespace state, and a codespace script is named only as
+a step the operator runs.
+
+**Revisit if.** The codespace worktree creator accepts a branch name with no
+issue number. Or this repo's releases stop having a tracking issue each. Or the
+codespace gates stop taking the branch from a stamp, so a checkout that changes
+branch no longer splits them.
