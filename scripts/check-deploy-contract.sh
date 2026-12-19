@@ -19,7 +19,7 @@
 # miner-fleet publishes a contract; this repo asserts against it. That direction
 # is permanent and is recorded in DECISIONS.md entry 12.
 #
-# NO NETWORK. The contract read is against the copy `scripts/release.sh`
+# NO NETWORK. The contract read is against the copy `scripts/prepare-release.sh`
 # vendored at bump time under `upstream/v<version>/`, fetched there at tag
 # `v<version>` — never at `main`, never at an unpinned ref. The version-encoded
 # directory name is what makes "fetched at the pinned tag" checkable with no
@@ -37,10 +37,10 @@
 # `.local-ci.yml` runs both gates on every push and DEPLOY.md § 3.1 lists both
 # in the hand-edit recovery path, so the stale-sibling case is caught wherever
 # this gate reads a VENDORED contract. Running this gate ALONE would not catch
-# it, and nothing in the code below claims otherwise. `scripts/release.sh`
-# step 6 is exactly that alone invocation — and it is not a gap, because it
-# passes a STAGED contract by path, so no vendored directory is consulted and
-# there is no stale sibling to miss.
+# it, and nothing in the code below claims otherwise.
+# `scripts/prepare-release.sh` step 6 is exactly that alone invocation — and it
+# is not a gap, because it passes a STAGED contract by path, so no vendored
+# directory is consulted and there is no stale sibling to miss.
 #
 # SCOPE — the `packagingAffecting` subtree, deliberately. An unrecognised field
 # under `packagingAffecting` is a FAILURE naming the field, because a new
@@ -60,9 +60,9 @@
 # usage: check-deploy-contract.sh [--contract <path>] [--compose <path>]
 #
 # With no arguments both inputs are resolved from the repo, which is how
-# `.local-ci.yml` runs it. `scripts/release.sh` passes explicit paths so it can
-# assert a freshly fetched contract against the current compose BEFORE it writes
-# a single byte into the tree — the same assertion on named inputs, not a
+# `.local-ci.yml` runs it. `scripts/prepare-release.sh` passes explicit paths so
+# it can assert a freshly fetched contract against the current compose BEFORE it
+# writes a single byte into the tree — the same assertion on named inputs, not a
 # weaker one.
 
 set -euo pipefail
@@ -119,7 +119,7 @@ if [[ -z "$contract" ]]; then
     || fail "manifest version '${pinned}' is not a semver, so no vendored contract path can be derived from it"
   contract="${repo_root}/$(vendor_rel_path "$pinned" "$VENDOR_CONTRACT_NAME")"
 fi
-[[ -f "$contract" ]] || fail "vendored deployment contract not found at ${contract} — scripts/release.sh fetches it at the pinned tag and writes it there"
+[[ -f "$contract" ]] || fail "vendored deployment contract not found at ${contract} — scripts/prepare-release.sh fetches it at the pinned tag and writes it there"
 
 # Every read goes through the shared parser and reports its own diagnostic, so
 # no caller has to decide what an empty result meant.

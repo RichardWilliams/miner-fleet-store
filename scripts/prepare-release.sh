@@ -62,15 +62,17 @@
 # whether a PR is already open for the branch, printing the push alone and
 # naming that PR when there is one.
 #
-# usage: bash scripts/release.sh --repo <abs-path> --issue <N> X.Y.Z
+# usage: bash scripts/prepare-release.sh --repo <abs-path> --issue <N> X.Y.Z
 #
 # --repo is REQUIRED, and it is asserted, never trusted. The repo root stays
 # derived from this script's own BASH_SOURCE, and --repo must resolve to that
 # same directory or the run is refused before anything is fetched or written.
-# Run from the release worktree, both name that worktree. The flag gives the
-# codespace PreToolUse gates an extractable target for this command (codespace
-# INVARIANTS.md § Gate-context from arguments; cs#1611, cs#1618). DECISIONS.md
-# entry 16 records the contract and its precedent.
+# Run from the release worktree, both name that worktree. The flag is kept so
+# the operator's command and a Claude session's command are one command, and
+# because it is asserted it can never point this script at another checkout.
+# No codespace push gate reads it: this script does not push, so none fires on
+# its invocation (DECISIONS.md entry 20). DECISIONS.md entry 16 records the
+# contract and its precedent.
 #
 # --issue is REQUIRED: the release's own tracking issue, a positive integer. It
 # names the release branch the checkout must be on, and the PR the hand-off
@@ -105,8 +107,9 @@ source "${script_dir}/lib/secret-patterns.sh"
 
 # This script's usage line, built from the invocation form the release-context
 # library declares. Every argument refusal below quotes it, the digest
-# refusal's example is built from the same form, and tests/test-release.sh
-# asserts the header's usage line and these refusals against a literal of it.
+# refusal's example is built from the same form, and
+# tests/test-prepare-release.sh asserts the header's usage line and these
+# refusals against a literal of it.
 readonly USAGE_LINE="usage: ${RELEASE_DRIVER_INVOCATION} X.Y.Z"
 
 readonly HELPER="${script_dir}/lib/manifest_data.py"
@@ -450,13 +453,16 @@ done
 # --- 9. commit, and stop short of the push -----------------------------------
 #
 # The driver COMMITS and STOPS. It does not push, and it does not open the PR.
-# That boundary is a recorded decision rather than a missing step: the push-time
-# gates evaluate whatever is HEAD when they fire, and they fire when THIS script
-# is INVOKED — before the commit below exists. A push issued from in here would
-# therefore carry a SHA no gate had seen, verified by the gates re-run in step 8
-# and by none of `.local-ci.yml`'s test suites. The operator runs the push, where
-# every gate evaluates the actual commit (DECISIONS.md entry 16, and INVARIANTS.md
-# § Local CI Equivalence, which is the system-wide rule that decides it).
+# That boundary is a recorded decision rather than a missing step: no push-time
+# gate fires on this script's invocation, and the commit below does not exist
+# until this script makes it. A push issued from in here would therefore carry a
+# SHA no gate had seen, verified by the gates re-run in step 8 and by none of
+# `.local-ci.yml`'s test suites. The operator runs the push, where every gate
+# evaluates the actual commit (DECISIONS.md entry 16, and INVARIANTS.md § Local
+# CI Equivalence, which is the system-wide rule that decides it). This script's
+# name stays outside the basename the codespace reserves for release drivers
+# that push, so it must never gain a push; tests/test-prepare-release.sh pins
+# that behaviourally (DECISIONS.md entry 20).
 #
 # The re-run case is decided by reading the index against HEAD — a real artefact,
 # never a state file this script wrote on a previous run.

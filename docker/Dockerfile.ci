@@ -36,7 +36,7 @@
 # unpinned `apt-get install` on top of it resolves against Ubuntu's live archive
 # at build time, so two builds of this same file can land different PyYAML
 # versions. PyYAML is what `scripts/lib/manifest_data.py`'s folded-scalar
-# emitter runs on, and `scripts/release.sh` and
+# emitter runs on, and `scripts/prepare-release.sh` and
 # `scripts/check-release-notes-drift.sh` share that emitter — so a folding
 # change between versions gives the drift gate the same wrong-against-wrong
 # blindness it exists to prevent, except split across two machines: the gate

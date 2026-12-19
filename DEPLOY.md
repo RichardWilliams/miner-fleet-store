@@ -117,17 +117,19 @@ standard clone.
 `--repo` and the tracking issue as `--issue`:
 
 ```bash
-bash <worktree>/scripts/release.sh --repo <worktree> --issue <N> X.Y.Z
+bash <worktree>/scripts/prepare-release.sh --repo <worktree> --issue <N> X.Y.Z
 ```
 
 `<worktree>` is the absolute path to the release worktree, and both flags are
 required. The script works out its own repo from where the script itself lives,
 and only checks that `--repo` resolves to that same directory: it refuses the
 run if not, before anything is fetched or written, so the flag can never point
-the script at another checkout. The flag exists because the codespace gates that
-decide whether a Claude session may run this command read the target repo from
-the command's own `--repo` argument and refuse a command that names none
-(DECISIONS.md entry 16).
+the script at another checkout. The flag is kept so the operator's command and a
+Claude session's command are one command, and for that asserted one-checkout
+property (DECISIONS.md entry 16). No codespace push gate fires on this command:
+the script does not push, and its name stays outside the basename the codespace
+reserves for release drivers that push (DECISIONS.md entry 20). The bump is
+gated when you push it, below.
 
 The script never creates or switches a branch. Before it fetches anything it
 refuses to run in the main checkout, naming step 1. It also refuses a checkout
@@ -170,10 +172,12 @@ In order, it:
    recovery path runs in § 3.1 step 5 — against the tree it just wrote.
 8. **Commits the bump at the worktree's HEAD, on `chore-<N>-release-X-Y-Z`, and
    stops there.** The commit subject is `chore(release): pin miner-fleet X.Y.Z`.
-   It does not push and it does not open the PR. The push-time gates evaluate
-   whatever is HEAD when they fire, and they fire when the driver is *invoked* —
-   before the commit exists — so a push from inside it would carry a commit
-   nothing had validated at its own SHA (DECISIONS.md entry 16). Re-running in
+   It does not push and it does not open the PR. No push-time gate fires on
+   the driver's invocation, and the commit it makes did not exist when the
+   driver started, so a push from inside it would carry a commit no gate had
+   seen. Every gate evaluates the bump at your `git -C <worktree> push`, which
+   is the commit actually being published (DECISIONS.md entries 16 and 20). The
+   driver's test suite pins that it never pushes. Re-running in
    the same worktree for the same version after a mid-sequence failure rewrites
    the same bytes and makes no second commit.
 
@@ -201,12 +205,12 @@ retyping them:
 ### 3.1 Recovery path — the same bump by hand
 
 **This is the recovery path, not the procedure.** Use it only when
-`scripts/release.sh` cannot run — no `docker`, no authenticated `gh`, or a
-machine without python3. It reaches the same end state by hand; the same values
-have to land in the same places, and every gate in `.local-ci.yml` still has to
-pass before the push. It is done in a release worktree created as § 3 step 1
-describes, never in the main checkout, and every command below runs from inside
-that worktree.
+`scripts/prepare-release.sh` cannot run — no `docker`, no authenticated `gh`, or
+a machine without python3. It reaches the same end state by hand; the same
+values have to land in the same places, and every gate in `.local-ci.yml` still
+has to pass before the push. It is done in a release worktree created as § 3
+step 1 describes, never in the main checkout, and every command below runs from
+inside that worktree.
 
 1. **Capture the index digest.** Read the `Digest:` line from:
 
@@ -330,15 +334,15 @@ here.
 
 **Roll back.** A roll-back is a release of the previous version, cut by § 3's
 same two steps under its own tracking issue `#N`. Create the release worktree on
-`chore-<N>-release-<previous-version with hyphens>`, then run `bash
-<worktree>/scripts/release.sh --repo <worktree> --issue <N> <previous-version>`
-from inside it. Push the branch it prepares and merge the PR you open from it,
-exactly as § 3 describes. Umbrel treats it as an update like any other. The script re-resolves that
-version's digest from the registry and re-vendors that version's Release
-body and contract, so the roll-back is a real, gate-checked bump rather than a
-partial revert — which matters because the gates fail closed on a vendored
-directory that does not name the pinned version. If the script cannot run, § 3.1
-is the same roll-back by hand.
+`chore-<N>-release-<previous-version with hyphens>`, then run
+`bash <worktree>/scripts/prepare-release.sh --repo <worktree> --issue <N>
+<previous-version>` from inside it. Push the branch it prepares and merge the
+PR you open from it, exactly as § 3 describes. Umbrel treats it as an update
+like any other. The script re-resolves that version's digest from the registry
+and re-vendors that version's Release body and contract, so the roll-back is a
+real, gate-checked bump rather than a partial revert — which matters because
+the gates fail closed on a vendored directory that does not name the pinned
+version. If the script cannot run, § 3.1 is the same roll-back by hand.
 
 **The store URL will not add, or the app never appears.** Confirm the repo is
 public and that `umbrel-app-store.yml` is at the repo root. Then confirm the app
@@ -485,7 +489,8 @@ private-key header and an `sk-` style API key. They catch the likeliest
 accidental paste, not every secret that could exist, so read them as four named
 shapes rather than as a guarantee. The text in `releaseNotes` and the prose in
 the vendored contract are written by a human in a PRIVATE repo and copied into
-this PUBLIC one, where the history is permanent. `scripts/release.sh` refuses either fetched artefact before writing,
+this PUBLIC one, where the history is permanent.
+`scripts/prepare-release.sh` refuses either fetched artefact before writing,
 and `scripts/check-secret-leak.sh` refuses the same shapes at push time over the
 files a release bump writes — the driver covers the automated path, the gate
 covers the § 3.1 hand path. Neither prints the matched text. Private-range and

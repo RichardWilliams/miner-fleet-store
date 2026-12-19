@@ -10,14 +10,15 @@
 # is authored ONCE, in the Release, and this repo only carries a copy — so the
 # copy has to be checked, or it silently becomes a second, divergent original.
 #
-# NO NETWORK. The comparison is against the artefact `scripts/release.sh`
-# vendored at bump time under `upstream/v<version>/`, not against a live
-# `gh release view`. The one networked read happens in the driver, on the
-# operator's machine, where the network and `gh` exist; the push-time gate is a
-# purely textual comparison against a committed copy. That is the whole of
-# DECISIONS.md entry 13, and it is forced rather than merely preferred: the
-# pinned CI image carries neither `gh` nor `docker` nor a guaranteed network, so
-# a networked gate could only fail open or false-block.
+# NO NETWORK. The comparison is against the artefact
+# `scripts/prepare-release.sh` vendored at bump time under
+# `upstream/v<version>/`, not against a live `gh release view`. The one
+# networked read happens in the driver, on the operator's machine, where the
+# network and `gh` exist; the push-time gate is a purely textual comparison
+# against a committed copy. That is the whole of DECISIONS.md entry 13, and it
+# is forced rather than merely preferred: the pinned CI image carries neither
+# `gh` nor `docker` nor a guaranteed network, so a networked gate could only
+# fail open or false-block.
 #
 # The vendored directory is named for the version it was fetched at, and this
 # gate requires EXACTLY ONE directory under `upstream/` whose name matches the
@@ -35,9 +36,10 @@
 # in the hand-edit recovery path — not because the sibling calls into anything
 # here.
 #
-# The pairing is not universal, and saying so is the point: `scripts/release.sh`
-# step 6 runs the sibling ALONE. That invocation passes a STAGED contract by
-# path, so it consults no vendored directory and has no stale sibling to miss.
+# The pairing is not universal, and saying so is the point:
+# `scripts/prepare-release.sh` step 6 runs the sibling ALONE. That invocation
+# passes a STAGED contract by path, so it consults no vendored directory and has
+# no stale sibling to miss.
 #
 # THE COMPARISON IS ROUND-TRIP, NOT TEXTUAL. A `>-` folded scalar is not a
 # byte-preserving container, so a byte-perfect copy of the upstream body does
@@ -81,7 +83,7 @@ command -v python3 >/dev/null 2>&1 \
   || fail "python3 not found on PATH; this gate parses YAML with it because the pinned CI image ships no YAML parser (no yq; jq reads JSON only)"
 [[ -f "$HELPER" ]] || fail "shared manifest parser not found at ${HELPER}"
 [[ -f "$manifest" ]] || fail "app manifest not found at ${manifest}"
-[[ -d "$vendor_root" ]] || fail "vendored upstream directory not found at ${vendor_root} — scripts/release.sh writes it at bump time"
+[[ -d "$vendor_root" ]] || fail "vendored upstream directory not found at ${vendor_root} — scripts/prepare-release.sh writes it at bump time"
 
 # The pinned version decides which vendored directory is the right one, so it is
 # read and shape-checked before anything is resolved against it.
@@ -104,7 +106,7 @@ done
 shopt -u nullglob
 
 if (( ${#vendored_dirs[@]} == 0 )); then
-  fail "no vendored upstream directory under ${VENDOR_REL_DIR}/ — expected $(vendor_rel_path "$version")/, written by scripts/release.sh"
+  fail "no vendored upstream directory under ${VENDOR_REL_DIR}/ — expected $(vendor_rel_path "$version")/, written by scripts/prepare-release.sh"
 fi
 if (( ${#vendored_dirs[@]} > 1 )); then
   fail "${#vendored_dirs[@]} directories under ${VENDOR_REL_DIR}/ (${vendored_dirs[*]}) — expected exactly one; a stale copy beside a current one could satisfy this gate against the wrong release"

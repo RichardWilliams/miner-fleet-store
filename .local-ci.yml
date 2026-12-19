@@ -81,8 +81,8 @@ steps:
   # upstream GitHub Release body, and a copy nothing checks silently becomes a
   # second, divergent original — two pieces of operator-facing text with nothing
   # tying them together (DECISIONS.md entry 10). The comparison is against the
-  # artefact scripts/release.sh vendored at bump time, so this step needs no
-  # network (DECISIONS.md entry 13).
+  # artefact scripts/prepare-release.sh vendored at bump time, so this step
+  # needs no network (DECISIONS.md entry 13).
   - name: release-notes-drift
     run: bash scripts/check-release-notes-drift.sh
     timeout: 60
@@ -114,7 +114,7 @@ steps:
 
   # The privacy half of the release chain. The listing text and the vendored
   # contract prose are written by a human in a PRIVATE repo and copied into this
-  # PUBLIC one, whose history is permanent. scripts/release.sh refuses a
+  # PUBLIC one, whose history is permanent. scripts/prepare-release.sh refuses a
   # credential shape in either fetched artefact before it writes, but the driver
   # is not the only way into the tree: DEPLOY.md § 3.1's hand path never runs it,
   # and an edit that changes the manifest and the vendored copy together
@@ -135,8 +135,8 @@ steps:
   # to the registry and to GitHub, so its stubs fail closed and its fixtures are
   # complete miniature repos — a regression here would surface as a bad pin on
   # the operator's box rather than as a red step.
-  - name: test-release
-    run: bash tests/test-release.sh
+  - name: test-prepare-release
+    run: bash tests/test-prepare-release.sh
     timeout: 300
 
   # The release commit itself, made through the real pre-commit hook over a copy

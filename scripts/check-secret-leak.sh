@@ -3,11 +3,11 @@
 # Fail when any file a release bump writes carries something shaped like a
 # credential.
 #
-# WHY A GATE AND NOT ONLY THE DRIVER. `scripts/release.sh` refuses a credential
-# in either fetched artefact before it writes a byte, which is the right place
-# for the automated path. It is not the whole path. The driver is where upstream
-# text ENTERS the tree; the PUSH is where it becomes PUBLIC, and those are
-# different events with different ways in:
+# WHY A GATE AND NOT ONLY THE DRIVER. `scripts/prepare-release.sh` refuses a
+# credential in either fetched artefact before it writes a byte, which is the
+# right place for the automated path. It is not the whole path. The driver is
+# where upstream text ENTERS the tree; the PUSH is where it becomes PUBLIC, and
+# those are different events with different ways in:
 #
 #   * A hand edit reaches the same end state without the driver. DEPLOY.md § 3.1
 #     documents that route as the supported recovery for a machine with no
@@ -28,10 +28,10 @@
 #
 # SCOPE — the files a release bump writes, and only those. That is the app
 # manifest, the compose file, and everything vendored under `upstream/`: the
-# exact set `scripts/release.sh` rewrites, and the exact set that carries text
-# copied in from the upstream repo or shipped to the operator's box. The set is
-# derived from `scripts/lib/repo-context.sh` rather than listed here, so it
-# cannot drift from what the driver writes.
+# exact set `scripts/prepare-release.sh` rewrites, and the exact set that
+# carries text copied in from the upstream repo or shipped to the operator's
+# box. The set is derived from `scripts/lib/repo-context.sh` rather than listed
+# here, so it cannot drift from what the driver writes.
 #
 # NO NETWORK, like its siblings: this reads committed files and nothing else.
 #
@@ -67,7 +67,7 @@ vendor_root="${repo_root}/${VENDOR_REL_DIR}"
 
 [[ -f "$manifest" ]] || fail "app manifest not found at ${manifest}"
 [[ -f "$compose" ]] || fail "compose file not found at ${compose}"
-[[ -d "$vendor_root" ]] || fail "vendored upstream directory not found at ${vendor_root} — scripts/release.sh writes it at bump time, and a scan with nothing to read is not a scan that passed"
+[[ -d "$vendor_root" ]] || fail "vendored upstream directory not found at ${vendor_root} — scripts/prepare-release.sh writes it at bump time, and a scan with nothing to read is not a scan that passed"
 
 # The two rewritten files first, then everything vendored. `globstar` rather
 # than `find`, so a path carrying a space or a newline stays one array element
@@ -105,7 +105,7 @@ vendor_root="${repo_root}/${VENDOR_REL_DIR}"
 # this gate exists to cover.
 #
 # The third branch refuses rather than skips, which is what keeps the first
-# sentence true. `scripts/release.sh` writes regular files into plain
+# sentence true. `scripts/prepare-release.sh` writes regular files into plain
 # directories and nothing else, so anything else here arrived by hand and this
 # gate cannot read it. Each refusal's own `fail()` message below states why for
 # the entry it fires on; they are not restated here.
@@ -116,19 +116,19 @@ for vendored in "${vendor_root}"/**; do
   # `-L` first: `-d` and `-f` both follow a symlink, so either would take a
   # symlinked entry down the wrong branch.
   if [[ -L "$vendored" ]]; then
-    fail "${vendored#"${repo_root}/"} is a symlink. Everything under ${VENDOR_REL_DIR}/ is written by scripts/release.sh as a regular file; what git would publish for a symlink is its target path rather than the bytes this gate can scan, so it is refused instead of followed. Replace it with the artefact itself."
+    fail "${vendored#"${repo_root}/"} is a symlink. Everything under ${VENDOR_REL_DIR}/ is written by scripts/prepare-release.sh as a regular file; what git would publish for a symlink is its target path rather than the bytes this gate can scan, so it is refused instead of followed. Replace it with the artefact itself."
   elif [[ -d "$vendored" ]]; then
     [[ -r "$vendored" && -x "$vendored" ]] || fail "${vendored#"${repo_root}/"} is a directory this check cannot list, so every file inside it would be skipped without appearing in the count below. A scan that quietly covered nothing is not a scan that passed. Restore read and execute permission on it and re-run."
   elif [[ -f "$vendored" ]]; then
     targets+=("$vendored")
   else
-    fail "${vendored#"${repo_root}/"} is neither a regular file nor a directory. Only the regular files scripts/release.sh vendors belong under ${VENDOR_REL_DIR}/, and this check has no way to read anything else and therefore no way to clear it. Remove it and re-run."
+    fail "${vendored#"${repo_root}/"} is neither a regular file nor a directory. Only the regular files scripts/prepare-release.sh vendors belong under ${VENDOR_REL_DIR}/, and this check has no way to read anything else and therefore no way to clear it. Remove it and re-run."
   fi
 done
 shopt -u nullglob globstar dotglob
 
 if (( ${#targets[@]} == 2 )); then
-  fail "no vendored files under ${VENDOR_REL_DIR}/ — expected the release-notes body and the deployment contract written by scripts/release.sh. An empty vendored tree would let this gate report a clean scan of nothing."
+  fail "no vendored files under ${VENDOR_REL_DIR}/ — expected the release-notes body and the deployment contract written by scripts/prepare-release.sh. An empty vendored tree would let this gate report a clean scan of nothing."
 fi
 
 # --- the scan ----------------------------------------------------------------
@@ -136,7 +136,7 @@ fi
 category=""
 for target in "${targets[@]}"; do
   if ! secret_scan_file category "$target"; then
-    fail "${target#"${repo_root}/"} contains ${category}. ${SECRET_LEAK_RATIONALE} Remove it from the upstream Release body or the upstream deployment contract, publish the corrected artefact, and re-run scripts/release.sh so the vendored copy and the listing are rewritten from it."
+    fail "${target#"${repo_root}/"} contains ${category}. ${SECRET_LEAK_RATIONALE} Remove it from the upstream Release body or the upstream deployment contract, publish the corrected artefact, and re-run scripts/prepare-release.sh so the vendored copy and the listing are rewritten from it."
   fi
 done
 
