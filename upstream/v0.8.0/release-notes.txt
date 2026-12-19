@@ -1,0 +1,10 @@
+Miner Fleet 0.8.0
+New: a firmware update now counts as a tuning change. After a board's firmware version changes, its tuning shows as stale and the advisor may offer settings it rejected before.
+New: the autotuner forgets a board's best point when its firmware changes, so a restart never moves the board back to settings found on the old firmware.
+After upgrading to this release, every board shows as stale once, because the app has no record of which firmware earlier tuning ran on. Autotuner boards start a new climb; nothing is written until you release the kill switch, which starts engaged.
+A board that takes an update but then fails its health check now shows "Update failed" on both the fleet page and its own page, and clears once it reports the new version and is hashing.
+The stale message now says a part or the firmware changed.
+Fan speed on a board's page shows as a whole percent, for example 99%, instead of a long decimal from firmware v2.15.4.
+Warning badges show their numbers with labels and units, for example "commanded 99%", instead of raw values.
+The built-in fake Bitaxe used for testing now emulates firmware v2.15.4.
+
