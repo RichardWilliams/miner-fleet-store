@@ -22,7 +22,7 @@ services:
     # driver and every gate source that file. Republishing under a different
     # name is an edit to that declaration; check-version-drift fails closed the
     # moment this line stops matching what it derives.
-    image: ghcr.io/richardwilliams/miner-fleet:0.7.0@sha256:94c731b9513c9c70fac288de2ea9f6e089abf68cb151c7560826c6aecf6d18db
+    image: ghcr.io/richardwilliams/miner-fleet:0.8.0@sha256:0d6c6ea2d8a21a53fd90818dbd660e4108f42519faa7c4a160cb17ae65a9ebbc
     restart: on-failure
     stop_grace_period: 1m
 

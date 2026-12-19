@@ -3,7 +3,7 @@ id: pipfox-miner-fleet
 name: Miner Fleet
 tagline: Manage your Bitaxe and NerdQAxe++ miners from one dashboard
 category: bitcoin
-version: "0.7.0"
+version: "0.8.0"
 port: 3007
 description: >-
   Miner Fleet is a self-hosted manager for open-source Bitcoin ASIC miners
@@ -21,16 +21,15 @@ description: >-
   begins — because AxeOS builds for different boards are not interchangeable and
   flashing the wrong binary bricks the device.
 releaseNotes: >-
-  Miner Fleet 0.7.0
-  New: every board is restarted just before its firmware upload, so boards that have been up for weeks upload as fast as freshly started ones.
-  New: each update's pre-flight records the board's uptime and free memory.
-  New: the autotuner stops raising a board's settings when its voltage regulator reaches 90 °C.
-  A failed board in a firmware run now stops only the other boards of its own hardware model; the rest of the fleet carries on.
-  After an update, the board's version, its update badge and the update offer change straight away on both pages, and the Board panel shows the web interface version the board reports.
-  Going back to the fleet page is fast again, however much history the app has kept.
-  Several open tabs no longer hang the app: each browser now shares one live connection between all its tabs.
-  Live updates on the fleet page start as soon as the page opens.
-  The tuning settings refuse core-voltage limits outside 1000 to 1500 mV, the range the boards accept.
+  Miner Fleet 0.8.0
+  New: a firmware update now counts as a tuning change. After a board's firmware version changes, its tuning shows as stale and the advisor may offer settings it rejected before.
+  New: the autotuner forgets a board's best point when its firmware changes, so a restart never moves the board back to settings found on the old firmware.
+  After upgrading to this release, every board shows as stale once, because the app has no record of which firmware earlier tuning ran on. Autotuner boards start a new climb; nothing is written until you release the kill switch, which starts engaged.
+  A board that takes an update but then fails its health check now shows "Update failed" on both the fleet page and its own page, and clears once it reports the new version and is hashing.
+  The stale message now says a part or the firmware changed.
+  Fan speed on a board's page shows as a whole percent, for example 99%, instead of a long decimal from firmware v2.15.4.
+  Warning badges show their numbers with labels and units, for example "commanded 99%", instead of raw values.
+  The built-in fake Bitaxe used for testing now emulates firmware v2.15.4.
 developer: Pipfox
 submitter: Pipfox
 website: https://github.com/RichardWilliams/miner-fleet-store
